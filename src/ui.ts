@@ -104,6 +104,7 @@ export function renderApp(): string {
   .pill.live { color: var(--good); border-color: #1d5b46; background: #0f2b22; }
   .pill.err { color: var(--bad); border-color: #5b1d1d; background: #2b0f0f; }
   .open-btn { text-decoration: none; }
+  .card-actions { display: flex; gap: 8px; flex: none; align-items: center; }
 
   /* Provisioning card */
   .prov { border-color: #34407a; background: linear-gradient(180deg, #161d39, var(--panel)); }
@@ -218,13 +219,17 @@ function emdashCard(site) {
   div.className = "card";
   div.dataset.id = site.id;
   if (site.status === "ready") {
+    const adminUrl = site.url.replace(/\\/$/, "") + "/_emdash/admin";
     div.innerHTML = \`
       <div class="fav">\${favicon(site.name)}</div>
       <div class="grow">
         <div class="name">\${escapeHtml(site.name)} <span class="pill emdash">EmDash</span> <span class="pill live">● Live</span></div>
         <div class="url">\${escapeHtml(site.url.replace(/\\/_emdash.*$/, "").replace("https://",""))} · "\${escapeHtml(site.prompt)}"</div>
       </div>
-      <a class="btn open-btn" target="_blank" rel="noopener" href="\${site.url}">Open site →</a>\`;
+      <div class="card-actions">
+        <a class="btn btn-ghost open-btn" target="_blank" rel="noopener" href="\${adminUrl}">Admin</a>
+        <a class="btn open-btn" target="_blank" rel="noopener" href="\${site.url}">Open site →</a>
+      </div>\`;
   } else if (site.status === "error") {
     div.innerHTML = \`
       <div class="fav">⚠️</div>
