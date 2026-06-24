@@ -61,19 +61,27 @@ Say this, don't show anything yet:
    manage and worry about."
 4. **Click "+ New website"**, type a prompt for the audience's vertical, hit
    **Generate site**.
-5. **Narrate the progress** as it provisions (~30–45s):
+5. **Call out the template badge** on the provisioning card — e.g. *"Bistro
+   template."* "The generator just read the prompt and **picked the best-fit
+   template from our library** — a coffee shop gets a warm serif look; a gym gets
+   a bold one. That choice is yours to grow and tune."
+6. **Narrate the progress** as it provisions (~30–45s):
    *Creating your database → Publishing to the edge → Bringing the CMS online →
    Seeding your content.*
    - "Behind that progress bar: we're spinning up a dedicated database, deploying
      a real CMS as an isolated Worker, and generating the brand, copy, and
      imagery with AI."
-6. **Open the finished site.** Walk the homepage:
-   - Hero headline + CTA + topic-matched photography
+7. **Open the finished site.** Walk the homepage:
+   - Hero headline + CTA + **topic-matched Unsplash photography**
    - An **opinionated brand color** the AI chose for the niche
    - Value-prop cards, gallery, testimonials, hours/location
    - "This is a *marketing site*, not a blog feed — exactly what a small business
      needs on day one."
-7. **Click "Admin"** on the card → the EmDash admin.
+8. **Generate a second site in a different vertical** (e.g. a yoga studio, then a
+   design agency) to show **different templates auto-selected** — different fonts,
+   header layouts, and hero styles, not just different colors. "Same engine, a
+   library of looks. This is the difference between a generator and a *good* one."
+9. **Click "Admin"** on the card → the EmDash admin.
    - "And it's not a static export — it's a full CMS. They can edit every word,
      swap images, add pages, publish posts. Humans *and* their AI agents can
      manage it through the same APIs and MCP server."
@@ -149,23 +157,33 @@ platform's engineers and product team to move *up the stack*.
 
 **So what do they compete on instead? The web experience itself.** This demo is
 a starting point, not the finish line. The hosting company becomes the expert at
-helping customers create the *best* sites, by owning and refining three things:
+helping customers create the *best* sites, by owning and refining four things:
 
-1. **The dashboard interface** — the create-and-manage experience. Make
-   onboarding a delight, add templates and verticals, preview, analytics,
-   one-click publish. This is *their* product surface to differentiate on.
+1. **The template library** — the catalog of looks the generator chooses from.
+   Today it ships ~10 distinct templates (different fonts, header layouts, hero
+   styles), each tagged with keywords and a description; the generator matches the
+   customer's prompt to the best fit. **This is a registry the platform grows over
+   time** — add a template (or commission designers to) and every future customer
+   can be matched to it. Their template library becomes a curated, defensible
+   asset — the "theme marketplace," but auto-applied. *(In the demo, point at the
+   template badge and note a cafe got "Bistro" while the agency got "Studio.")*
 
-2. **The system prompts** — the "house style" of generated sites. Tune the AI to
+2. **The dashboard interface** — the create-and-manage experience. Make
+   onboarding a delight, add preview, analytics, one-click publish. This is
+   *their* product surface to differentiate on.
+
+3. **The system prompts** — the "house style" of generated sites. Tune the AI to
    match their brand of quality: better copy, smarter layouts, vertical-specific
    structure (a restaurant gets a menu + reservations; a gym gets class
-   schedules). The prompt *is* the product's taste, and it's theirs to own.
+   schedules), and smarter template selection. The prompt *is* the product's
+   taste, and it's theirs to own.
 
-3. **Prompt-driven editing** — the next leap: let customers *refine their live
+4. **Prompt-driven editing** — the next leap: let customers *refine their live
    site with natural language* right from this dashboard. "Make the hero warmer,"
-   "add a careers page," "write three posts about our new fall menu." EmDash
-   already exposes content, schema, media, and menus over APIs and an **MCP
-   server** — so wiring an LLM editing loop on top is a natural extension, not a
-   rebuild.
+   "switch to a bolder template," "add a careers page," "write three posts about
+   our new fall menu." EmDash already exposes content, schema, media, and menus
+   over APIs and an **MCP server** — so wiring an LLM editing loop on top is a
+   natural extension, not a rebuild.
 
 > "You stop being the company that *hosts* the website. You become the company
 > that helps customers *create the best possible* website — and you do it with a
@@ -180,6 +198,8 @@ helping customers create the *best* sites, by owning and refining three things:
 | Multi-tenant isolation | **Workers for Platforms** (dispatch namespaces) | Per-customer Workers; no fleet to manage |
 | Per-site data | **D1** | A real SQL DB per site, provisioned in code |
 | AI generation | **Workers AI** | Brand, copy, content — no external AI vendor |
+| Template library | **Registry + per-template themes** | A growing catalog the generator matches to each prompt |
+| Imagery | **Unsplash** (topic search) | Real, on-topic royalty-free photos per site |
 | Fast provisioning | **Containers** + pre-built bundle | Deploy-only = seconds, not build minutes |
 | The CMS | **EmDash** | Astro-native, agent-ready (APIs + MCP), open source |
 | Clean URLs + TLS | **Wildcard route + ACM** | Unlimited subdomains on their domain |
@@ -210,8 +230,12 @@ helping customers create the *best* sites, by owning and refining three things:
   tying into the platform's existing accounts.
 - **Site admin sign-in** uses EmDash's passkey setup on first visit (production
   behavior). The dashboard "Admin" button drops them at that flow.
-- **Images** come from a royalty-free keyword source for the demo; a production
-  build would use a licensed/asset-managed source.
+- **Images** come from the **Unsplash API** (topic search, royalty-free). For a
+  production build at scale you'd add attribution/asset management per Unsplash's
+  guidelines, or swap in a licensed library.
+- **Templates** are ~10 today (a starter library); the registry is built to grow.
+  They're distinct visual themes (fonts/header/hero/shape) in one bundle — adding
+  more is a registry entry + a style block, no per-site build.
 - **One EmDash build fix** (`emdash-cms/emdash#1613`) is currently applied in our
   bundle; it's an open PR to roll into a published EmDash release.
 - **The deploy bundle is pre-built**; when the template changes we rebuild it once
@@ -224,10 +248,11 @@ helping customers create the *best* sites, by owning and refining three things:
 | Time | Beat |
 | --- | --- |
 | 0:00 | The hook (Section 1) |
-| 1:00 | Generate a site live (Section 2.1–2.5) |
-| 3:00 | Tour the finished site + admin (Section 2.6–2.7) |
-| 5:00 | Dashboard reveal — WfP, D1, Workers AI, Containers (Section 3) |
-| 8:00 | The story: infra → experience expertise (Section 4) |
+| 1:00 | Generate a site live; call out the auto-picked template (Section 2.1–2.6) |
+| 3:00 | Tour the finished site + admin (Section 2.7, 2.9) |
+| 4:30 | Generate a 2nd vertical — different template auto-selected (Section 2.8) |
+| 5:30 | Dashboard reveal — WfP, D1, Workers AI, Containers (Section 3) |
+| 8:00 | The story: infra → experience expertise + the template library (Section 4) |
 | 9:30 | Q&A / "where could you take this?" |
 
 ---
@@ -238,5 +263,8 @@ helping customers create the *best* sites, by owning and refining three things:
 - Dispatch router: `wfp-dispatch.scott-buscemi.workers.dev` + route `*.sites.scottwebsites.com/*`
 - Dispatch namespace: `emdash-sites`
 - Deployer container app: `emdash-platform-wfp-sandbox`
-- Example sites: `brewed-awakening-vho7`, `mile-high-brews-s9t2`, `cacao-craft-iqwg` (`.sites.scottwebsites.com`)
+- Template registry: `src/templates.ts`; visual presets: `wfp/deployer/template-overrides/themes.css`
+- Example sites (distinct templates, `.sites.scottwebsites.com`):
+  - `cozy-cup-3zuf` — Bistro (warm serif), `serenity-studio-r8nd` — Wellness (soft/rounded),
+    `bold-creative-i272` — Studio (bold modern)
 - Architecture + ops details: see [`WORKERS-FOR-PLATFORMS.md`](./WORKERS-FOR-PLATFORMS.md)
