@@ -52,3 +52,31 @@ step" spirit as the container snapshot.
   pipeline should seed the full relational set (bylines/revisions) or import a
   complete `emdash seed` SQLite snapshot with `PRAGMA defer_foreign_keys`.
 - Requires the **Workers for Platforms** entitlement (Enterprise add-on).
+
+## Update: prompt → live WfP site, automated (no per-site build)
+
+Validated end-to-end with real AI content:
+- `wfp/ai-to-sql.mjs` — prompt → Workers AI → EmDash D1 seed SQL (site title/tagline
+  into `options`, posts into `ec_posts` as Portable Text). (Validation tool; the
+  production version runs inside the control-panel Worker via `env.AI`.)
+- `wfp/provision-site.sh` — deploy-only provisioning: ensure per-site D1 → deploy the
+  prebuilt EmDash bundle into the namespace as `<site>` with that site's bindings →
+  warm once to auto-migrate → load the seed SQL. ~deploy time, no build.
+
+Live examples (path routing on workers.dev until DNS/cert are in place):
+- https://wfp-dispatch.scott-buscemi.workers.dev/__s/vinyl-vault/rss.xml
+  → "Vinyl Vault" + 3 AI posts (prompt: "a vintage vinyl record shop…")
+
+## Blocked on credentials: clean routing
+`*.sites.scottwebsites.com` needs (1) a proxied wildcard DNS record and (2) an ACM
+advanced certificate. The wrangler OAuth token can do Workers/D1/KV/dispatch but
+**not** Zone DNS:Edit or SSL cert packs. To finish clean per-site URLs, provide an
+API token with `Zone:DNS:Edit` + `SSL and Certificates:Edit` on `scottwebsites.com`
+(or add the wildcard record + order the ACM cert in the dashboard). The Worker route
+itself can be attached via wrangler (`workers_routes` is authorized).
+
+## Remaining integration
+- Containerize provisioning (prebuilt EmDash `dist` + wrangler + API token) so the
+  control-panel Worker can trigger it via the Sandbox SDK (Workers can't run wrangler).
+- Swap the control panel's container-dev-server path for this WfP path; move AI→SQL
+  into the Worker; route by subdomain once DNS/cert exist.
