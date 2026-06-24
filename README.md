@@ -9,9 +9,24 @@ website"**, describes it in plain language, and seconds later lands inside a
 **real, live EmDash CMS** — schema, admin, and AI-generated content included.
 Think Lovable/Replit, but for sites your customers actually own and host.
 
-**Live demo:** https://emdash-platform-demo.scott-buscemi.workers.dev
-(deployed in Scott Buscemi's Cloudflare account — visible in the dashboard under
-Workers & Pages → `emdash-platform-demo`, and Containers → `emdash-platform-demo-sandbox`).
+## Two implementations
+
+This repo contains two deployments of the same control-panel experience:
+
+1. **Workers for Platforms (production-credible)** — each customer site is a real
+   **user Worker in a dispatch namespace** with its own **D1** database, served at
+   `https://<site>.sites.scottwebsites.com`. Deploy-only provisioning (no per-site
+   build). **This is the recommended architecture** and what a hosting platform
+   would ship. See **[WORKERS-FOR-PLATFORMS.md](./WORKERS-FOR-PLATFORMS.md)**.
+   - Live: https://emdash-platform-wfp.scott-buscemi.workers.dev
+   - Example generated site: https://mile-high-brews-211m.sites.scottwebsites.com
+   - Requires the EmDash build fix in [emdash-cms/emdash#1613](https://github.com/emdash-cms/emdash/pull/1613).
+
+2. **Containers / Sandbox SDK (earlier prototype)** — each site is a live `astro dev`
+   EmDash instance in a Cloudflare Sandbox, exposed via a quick tunnel, landing in
+   the admin via dev-bypass. Faster to stand up, but a dev server per site and the
+   public pages don't render (pre-fix). Documented below.
+   - Live: https://emdash-platform-demo.scott-buscemi.workers.dev
 
 ---
 

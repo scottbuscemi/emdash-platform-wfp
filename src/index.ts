@@ -250,12 +250,6 @@ export default {
 			return json({ site });
 		}
 
-		const dbg = path.match(/^\/api\/wfp-debug\/([a-z0-9-]+)$/);
-		if (dbg) {
-			const log = await deployer(env).exec(`sh -lc 'cat /tmp/${dbg[1]}.log 2>/dev/null; echo "---WRANGLER VER---"; wrangler --version 2>&1; echo "---WHOAMI---"; CLOUDFLARE_API_TOKEN='"'"''"'"' wrangler whoami 2>&1 | head -3'`, { env: provisionEnv(env) });
-			return json({ log: log.stdout || "", err: log.stderr || "" });
-		}
-
 		if (path === "/" || path === "/index.html") {
 			return new Response(renderApp(), { headers: { "content-type": "text/html; charset=utf-8" } });
 		}
