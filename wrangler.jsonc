@@ -1,0 +1,47 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "emdash-platform-demo",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-06-24",
+	"compatibility_flags": ["nodejs_compat"],
+	"observability": {
+		"enabled": true
+	},
+	"vars": {
+		// Multiplex all Sandbox SDK operations over one WebSocket (required for
+		// sandbox.tunnels, and keeps us under subrequest limits during polling).
+		"SANDBOX_TRANSPORT": "rpc"
+	},
+	"containers": [
+		{
+			"class_name": "Sandbox",
+			"image": "./Dockerfile",
+			// 1 vCPU / 6 GiB — comfortable headroom for `astro dev` + better-sqlite3.
+			"instance_type": "standard-2",
+			"max_instances": 20
+		}
+	],
+	"durable_objects": {
+		"bindings": [
+			{
+				"class_name": "Sandbox",
+				"name": "Sandbox"
+			}
+		]
+	},
+	"migrations": [
+		{
+			"new_sqlite_classes": ["Sandbox"],
+			"tag": "v1"
+		}
+	],
+	"kv_namespaces": [
+		{
+			"binding": "DEMO_KV",
+			"id": "2deeb713cdf34eca860fb61314d2fdaa"
+		}
+	],
+	"ai": {
+		"binding": "AI"
+	}
+}
