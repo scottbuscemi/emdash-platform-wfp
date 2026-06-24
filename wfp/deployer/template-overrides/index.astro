@@ -1,0 +1,219 @@
+---
+import { getEmDashCollection, getSiteSettings } from "emdash";
+import Base from "../layouts/Base.astro";
+import { resolveBlogSiteIdentity } from "../utils/site-identity";
+
+const settings = await getSiteSettings();
+const { siteTitle, siteTagline } = resolveBlogSiteIdentity(settings);
+const s = settings as Record<string, any>;
+
+const heroHeadline = (typeof s.hero_headline === "string" && s.hero_headline) || siteTitle;
+const heroSubhead = (typeof s.hero_subhead === "string" && s.hero_subhead) || siteTagline;
+const ctaLabel = (typeof s.cta_label === "string" && s.cta_label) || "Visit Us";
+const ctaUrl = (typeof s.cta_url === "string" && s.cta_url) || "#visit";
+const heroImage = typeof s.hero_image === "string" ? s.hero_image : null;
+const introHeading = typeof s.intro_heading === "string" ? s.intro_heading : null;
+const introText = typeof s.intro_text === "string" ? s.intro_text : null;
+const highlights: { title: string; body: string }[] = Array.isArray(s.highlights) ? s.highlights : [];
+const testimonials: { quote: string; author: string; context: string }[] = Array.isArray(s.testimonials) ? s.testimonials : [];
+const gallery: string[] = Array.isArray(s.gallery) ? s.gallery.filter((g) => typeof g === "string") : [];
+const visitHeading = typeof s.visit_heading === "string" ? s.visit_heading : null;
+const visitText = typeof s.visit_text === "string" ? s.visit_text : null;
+const hours = typeof s.hours === "string" ? s.hours : null;
+const location = typeof s.location === "string" ? s.location : null;
+const hasVisit = !!(visitHeading || hours || location);
+
+const { entries: posts } = await getEmDashCollection("posts", {
+	orderBy: { published_at: "desc" },
+	limit: 3,
+});
+---
+
+<Base title={siteTitle} description={heroSubhead}>
+	<!-- HERO -->
+	<section class="hero" style={heroImage ? `--hero-img: url('${heroImage}')` : undefined}>
+		<div class="hero-overlay"></div>
+		<div class="hero-inner">
+			<h1>{heroHeadline}</h1>
+			<p>{heroSubhead}</p>
+			<a class="btn" href={ctaUrl}>{ctaLabel}</a>
+		</div>
+	</section>
+
+	{(introHeading || introText) && (
+		<section class="intro">
+			{introHeading && <h2>{introHeading}</h2>}
+			{introText && <p>{introText}</p>}
+		</section>
+	)}
+
+	{highlights.length > 0 && (
+		<section class="highlights">
+			<div class="cards">
+				{highlights.map((h) => (
+					<div class="card">
+						<span class="card-rule"></span>
+						<h3>{h.title}</h3>
+						<p>{h.body}</p>
+					</div>
+				))}
+			</div>
+		</section>
+	)}
+
+	{gallery.length > 0 && (
+		<section class="gallery">
+			<div class="gallery-grid">
+				{gallery.map((src, i) => (
+					<div class={`gallery-item ${i === 0 ? "wide" : ""}`}>
+						<img src={src} alt="" loading="lazy" />
+					</div>
+				))}
+			</div>
+		</section>
+	)}
+
+	{testimonials.length > 0 && (
+		<section class="testimonials">
+			<div class="quotes">
+				{testimonials.map((t) => (
+					<figure class="quote">
+						<blockquote>{t.quote}</blockquote>
+						<figcaption>
+							<strong>{t.author}</strong>
+							<span>{t.context}</span>
+						</figcaption>
+					</figure>
+				))}
+			</div>
+		</section>
+	)}
+
+	{hasVisit && (
+		<section class="visit" id="visit">
+			<div class="visit-inner">
+				{visitHeading && <h2>{visitHeading}</h2>}
+				{visitText && <p class="visit-text">{visitText}</p>}
+				<div class="visit-details">
+					{location && <div><span class="label">Find us</span>{location}</div>}
+					{hours && <div><span class="label">Hours</span>{hours}</div>}
+				</div>
+			</div>
+		</section>
+	)}
+
+	{posts.length > 0 && (
+		<section class="latest">
+			<header class="latest-head">
+				<h2>Latest news</h2>
+				<a href="/posts">View all</a>
+			</header>
+			<div class="latest-grid">
+				{posts.map((post) => (
+					<a class="news-card" href={`/posts/${post.id}`}>
+						{post.data.featured_image?.src && (
+							<div class="news-img"><img src={post.data.featured_image.src} alt="" loading="lazy" /></div>
+						)}
+						<h3>{post.data.title}</h3>
+						{post.data.excerpt && <p>{post.data.excerpt}</p>}
+					</a>
+				))}
+			</div>
+		</section>
+	)}
+</Base>
+
+<style>
+	section { max-width: var(--wide-width); margin: 0 auto; padding: var(--spacing-20) var(--spacing-6); }
+
+	/* HERO */
+	.hero {
+		position: relative;
+		max-width: none;
+		min-height: 78vh;
+		display: grid;
+		place-items: center;
+		text-align: center;
+		padding: var(--spacing-16) var(--spacing-6);
+		background-image: var(--hero-img, none);
+		background-size: cover;
+		background-position: center;
+		background-color: var(--color-surface);
+	}
+	.hero-overlay {
+		position: absolute; inset: 0;
+		background: linear-gradient(180deg, rgba(0,0,0,0.35), rgba(0,0,0,0.6));
+	}
+	.hero-inner { position: relative; max-width: 760px; color: #fff; display: flex; flex-direction: column; align-items: center; gap: var(--spacing-5); }
+	.hero h1 {
+		font-size: clamp(2.5rem, 7vw, 5rem);
+		line-height: 1.02; letter-spacing: var(--tracking-tight); color: #fff; text-shadow: 0 2px 30px rgba(0,0,0,0.4);
+	}
+	.hero p { font-size: clamp(1.05rem, 2vw, 1.4rem); color: rgba(255,255,255,0.92); max-width: 620px; }
+	.btn {
+		display: inline-block; padding: var(--spacing-4) var(--spacing-8);
+		background: var(--color-accent); color: var(--color-on-accent);
+		border-radius: var(--radius); font-weight: 600; font-size: var(--font-size-lg);
+		text-decoration: none; transition: background var(--transition-fast), transform var(--transition-fast);
+	}
+	.btn:hover { background: var(--color-accent-hover); transform: translateY(-1px); color: var(--color-on-accent); }
+
+	/* INTRO */
+	.intro { text-align: center; max-width: 720px; padding-bottom: var(--spacing-8); }
+	.intro h2 { font-size: clamp(1.8rem, 4vw, 2.6rem); letter-spacing: var(--tracking-tight); margin-bottom: var(--spacing-4); }
+	.intro p { font-size: var(--font-size-lg); color: var(--color-text-secondary); }
+
+	/* HIGHLIGHTS */
+	.highlights { padding-top: var(--spacing-6); }
+	.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--spacing-8); }
+	.card { padding: var(--spacing-8) var(--spacing-6); background: var(--color-bg-subtle); border: 1px solid var(--color-border-subtle); border-radius: var(--radius-lg); }
+	.card-rule { display: block; width: 40px; height: 3px; background: var(--color-accent); border-radius: 3px; margin-bottom: var(--spacing-5); }
+	.card h3 { font-size: var(--font-size-xl); margin-bottom: var(--spacing-3); }
+	.card p { color: var(--color-text-secondary); line-height: var(--leading-relaxed); }
+
+	/* GALLERY */
+	.gallery-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--spacing-3); }
+	.gallery-item { overflow: hidden; border-radius: var(--radius-lg); aspect-ratio: 1; }
+	.gallery-item.wide { grid-column: span 2; aspect-ratio: 2; }
+	.gallery-item img { width: 100%; height: 100%; object-fit: cover; transition: transform 0.5s ease; }
+	.gallery-item:hover img { transform: scale(1.04); }
+
+	/* TESTIMONIALS */
+	.testimonials { background: var(--color-bg-subtle); max-width: none; }
+	.quotes { max-width: var(--wide-width); margin: 0 auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: var(--spacing-8); }
+	.quote { margin: 0; padding: var(--spacing-6); }
+	.quote blockquote { margin: 0 0 var(--spacing-4); font-size: var(--font-size-xl); line-height: var(--leading-snug); font-weight: 500; }
+	.quote blockquote::before { content: "\201C"; color: var(--color-accent); }
+	.quote figcaption { display: flex; flex-direction: column; gap: 2px; }
+	.quote figcaption strong { font-weight: 600; }
+	.quote figcaption span { font-size: var(--font-size-sm); color: var(--color-muted); }
+
+	/* VISIT */
+	.visit { background: var(--color-accent); color: var(--color-on-accent); max-width: none; }
+	.visit-inner { max-width: 760px; margin: 0 auto; text-align: center; }
+	.visit h2 { color: var(--color-on-accent); font-size: clamp(1.8rem, 4vw, 2.6rem); letter-spacing: var(--tracking-tight); margin-bottom: var(--spacing-3); }
+	.visit-text { color: rgba(255,255,255,0.9); font-size: var(--font-size-lg); margin-bottom: var(--spacing-8); }
+	.visit-details { display: flex; justify-content: center; gap: var(--spacing-12); flex-wrap: wrap; }
+	.visit-details > div { font-size: var(--font-size-lg); }
+	.visit-details .label { display: block; font-size: var(--font-size-xs); text-transform: uppercase; letter-spacing: var(--tracking-wider); opacity: 0.75; margin-bottom: var(--spacing-2); }
+
+	/* LATEST */
+	.latest-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: var(--spacing-8); border-bottom: 1px solid var(--color-border-subtle); padding-bottom: var(--spacing-4); }
+	.latest-head h2 { font-size: var(--font-size-2xl); }
+	.latest-head a { color: var(--color-accent); text-decoration: none; font-size: var(--font-size-sm); }
+	.latest-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--spacing-8); }
+	.news-card { text-decoration: none; color: inherit; }
+	.news-img { overflow: hidden; border-radius: var(--radius-lg); aspect-ratio: 16/10; margin-bottom: var(--spacing-4); background: var(--color-surface); }
+	.news-img img { width: 100%; height: 100%; object-fit: cover; transition: transform 0.4s ease; }
+	.news-card:hover .news-img img { transform: scale(1.04); }
+	.news-card h3 { font-size: var(--font-size-lg); margin-bottom: var(--spacing-2); }
+	.news-card:hover h3 { color: var(--color-accent); }
+	.news-card p { color: var(--color-text-secondary); font-size: var(--font-size-sm); line-height: var(--leading-snug); }
+
+	@media (max-width: 900px) {
+		.gallery-grid { grid-template-columns: repeat(2, 1fr); }
+		.gallery-item.wide { grid-column: span 2; aspect-ratio: 2; }
+		.latest-grid { grid-template-columns: 1fr; }
+		section { padding: var(--spacing-12) var(--spacing-5); }
+	}
+</style>

@@ -1,5 +1,5 @@
 import { getSandbox } from "@cloudflare/sandbox";
-import { generateSitePlan, planToSql } from "./ai";
+import { generateSiteBrief, briefToSql } from "./ai";
 import { renderApp } from "./ui";
 
 // Re-export the Sandbox Durable Object class (required by the Sandbox SDK).
@@ -40,7 +40,7 @@ interface Customer {
 }
 
 const COOKIE = "edemo_email";
-const DEPLOYER = "deployer"; // shared deployer sandbox id
+const DEPLOYER = "deployer-v4"; // shared deployer sandbox id (bump to force a fresh image)
 
 const DEMO_SITES = [
 	{ name: "Riverside Dental", url: "https://riverside-dental.wpdemo.host", engine: "WordPress 6.5", tag: "Business", visits: "12.4k / mo" },
@@ -204,15 +204,15 @@ export default {
 			const prompt = (body.prompt || "").trim();
 			if (prompt.length < 3) return json({ error: "Describe the site you want to build." }, { status: 400 });
 
-			// AI plan -> name + seed SQL (bounded, fast).
-			const plan = await generateSitePlan(env, prompt);
-			const id = labelize(plan.title);
-			const sql = planToSql(plan);
+			// AI brief -> name + complete seed SQL (bounded, fast).
+			const brief = await generateSiteBrief(env, prompt);
+			const id = labelize(brief.title);
+			const sql = briefToSql(brief);
 			await env.DEMO_KV.put(`sql:${id}`, sql, { expirationTtl: 3600 });
 
 			let site: Site = {
 				id,
-				name: plan.title,
+				name: brief.title,
 				prompt,
 				status: "provisioning",
 				step: "Allocating deployer…",

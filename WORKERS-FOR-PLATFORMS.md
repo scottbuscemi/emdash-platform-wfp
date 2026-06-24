@@ -86,3 +86,30 @@ itself can be attached via wrangler (`workers_routes` is authorized).
 - **https://vinyl-vault.sites.scottwebsites.com** serves the AI site over HTTPS
   (home 200, RSS posts, `/posts` 200, `/_astro/*` assets 200) — production-credible
   per-site URLs, no per-site build.
+
+## Update: complete, branded small-business sites (not blog feeds)
+
+Generated sites are now full marketing sites, not post lists:
+- **Business homepage** (`wfp/deployer/template-overrides/index.astro`): hero
+  (headline + CTA + image), intro, value-prop highlight cards, gallery,
+  testimonials, a Visit section (hours/location), and a secondary "Latest news"
+  strip. All data-driven from seeded `site:*` settings — no per-site build.
+- **Per-site brand accent + color mode** (`template-overrides/Base.astro`):
+  injects `--color-accent` from `getSiteSettings()` (settings return arbitrary
+  `site:*` keys at runtime). Opinionated accent chosen by the AI per prompt.
+- **Richer AI brief** (`src/ai.ts`): brand name, accent, hero copy, highlights,
+  testimonials, hours/location, About page, categories, 3 news posts + image
+  keywords. Emitted as a complete D1 seed (options, ec_pages, ec_posts with
+  featured images, taxonomies, menu, footer widget).
+- **Images**: royalty-free via loremflickr keyword URLs (no API key; fetched in
+  the visitor's browser; deterministic per `lock`).
+
+### Regenerating the deployer bundle
+`wfp/deployer/build-bundle.sh` scaffolds the cloudflare/blog template, patches
+the EmDashMedia bug (PR #1613), applies `template-overrides/`, and builds to
+`wfp/deployer/emdash/dist`. **After rebuilding the bundle, bump `DEPLOYER` in
+`src/index.ts` (deployer-vN -> vN+1)** so a fresh deployer container pulls the
+new image (the warm one keeps the old image during async rollout), then
+`npx wrangler deploy`.
+
+Example live site: https://brewed-awakening-vho7.sites.scottwebsites.com
