@@ -1,5 +1,5 @@
 import { getSandbox } from "@cloudflare/sandbox";
-import { buildSiteSeed } from "./ai";
+import { generateSitePlan, planToSql } from "./ai";
 import { renderApp } from "./ui";
 
 // Re-export the Sandbox Durable Object class (required by the Sandbox SDK).
@@ -9,13 +9,20 @@ export interface Env {
 	Sandbox: DurableObjectNamespace;
 	DEMO_KV: KVNamespace;
 	AI: Ai;
-	SANDBOX_TRANSPORT: string;
+	SANDBOX_TRANSPORT?: string;
+	// Provisioning config / secrets
+	CLOUDFLARE_API_TOKEN: string;
+	CLOUDFLARE_ACCOUNT_ID: string;
+	NAMESPACE: string;
+	SESSION_KV_ID: string;
+	MEDIA_BUCKET: string;
+	SITE_HOST_SUFFIX: string;
 }
 
 type SiteStatus = "provisioning" | "ready" | "error";
 
 interface Site {
-	id: string;
+	id: string; // subdomain label / dispatch script name
 	name: string;
 	prompt: string;
 	status: SiteStatus;
@@ -24,6 +31,7 @@ interface Site {
 	error?: string;
 	createdAt: number;
 	bootStartedAt?: number;
+	lastKickAt?: number;
 }
 
 interface Customer {
@@ -31,12 +39,9 @@ interface Customer {
 	sites: Site[];
 }
 
-const PORT = 4321;
 const COOKIE = "edemo_email";
+const DEPLOYER = "deployer"; // shared deployer sandbox id
 
-// ---------------------------------------------------------------------------
-// Demo / fake WordPress listings so the panel never looks empty.
-// ---------------------------------------------------------------------------
 const DEMO_SITES = [
 	{ name: "Riverside Dental", url: "https://riverside-dental.wpdemo.host", engine: "WordPress 6.5", tag: "Business", visits: "12.4k / mo" },
 	{ name: "The Daily Knead Bakery", url: "https://dailyknead.wpdemo.host", engine: "WordPress 6.4", tag: "WooCommerce", visits: "8.1k / mo" },
@@ -44,16 +49,11 @@ const DEMO_SITES = [
 	{ name: "Maple & Oak Interiors", url: "https://mapleoak.wpdemo.host", engine: "WordPress 6.3", tag: "Portfolio", visits: "5.9k / mo" },
 ];
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
 const json = (data: unknown, init: ResponseInit = {}) =>
 	new Response(JSON.stringify(data), {
 		...init,
 		headers: { "content-type": "application/json", ...(init.headers || {}) },
 	});
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function getCookie(request: Request, name: string): string | null {
 	const header = request.headers.get("cookie") || "";
@@ -64,189 +64,138 @@ function getCookie(request: Request, name: string): string | null {
 	return null;
 }
 
-function validEmail(email: string): boolean {
-	return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-}
+const validEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 
-function siteIdFrom(prompt: string): string {
-	const base = prompt
+// Build a valid DNS-label / dispatch script name from a title.
+function labelize(title: string): string {
+	const base = title
 		.toLowerCase()
 		.replace(/[^a-z0-9]+/g, "-")
-		.replace(/(^-|-$)/g, "")
-		.split("-")
-		.slice(0, 3)
-		.join("-") || "site";
-	const rand = Math.random().toString(36).slice(2, 7);
+		.replace(/(^-+|-+$)/g, "")
+		.replace(/-+/g, "-")
+		.slice(0, 40)
+		.replace(/-+$/g, "") || "site";
+	const rand = Math.random().toString(36).slice(2, 6);
 	return `${base}-${rand}`;
 }
 
 async function getCustomer(env: Env, email: string): Promise<Customer> {
 	const raw = await env.DEMO_KV.get(`cust:${email}`);
-	if (raw) return JSON.parse(raw) as Customer;
-	return { email, sites: [] };
+	return raw ? (JSON.parse(raw) as Customer) : { email, sites: [] };
+}
+async function saveCustomer(env: Env, c: Customer): Promise<void> {
+	await env.DEMO_KV.put(`cust:${c.email}`, JSON.stringify(c));
+}
+async function updateSite(env: Env, email: string, id: string, patch: Partial<Site>): Promise<void> {
+	const c = await getCustomer(env, email);
+	const i = c.sites.findIndex((s) => s.id === id);
+	if (i === -1) return;
+	c.sites[i] = { ...c.sites[i], ...patch };
+	await saveCustomer(env, c);
 }
 
-async function saveCustomer(env: Env, customer: Customer): Promise<void> {
-	await env.DEMO_KV.put(`cust:${customer.email}`, JSON.stringify(customer));
+function deployer(env: Env) {
+	return getSandbox(env.Sandbox, DEPLOYER, { sleepAfter: "30m" });
 }
-
-async function updateSite(
-	env: Env,
-	email: string,
-	siteId: string,
-	patch: Partial<Site>,
-): Promise<void> {
-	const customer = await getCustomer(env, email);
-	const idx = customer.sites.findIndex((s) => s.id === siteId);
-	if (idx === -1) return;
-	customer.sites[idx] = { ...customer.sites[idx], ...patch };
-	await saveCustomer(env, customer);
-}
-
-// ---------------------------------------------------------------------------
-// Provisioning (poll-driven state machine).
-//
-// Long-running work inside a fetch handler's waitUntil gets evicted, so instead:
-//   1. POST does the fast, bounded work synchronously: materialise the site from
-//      the snapshot, generate content with Workers AI, and *start* the dev server
-//      (which then runs autonomously inside the container).
-//   2. Each short GET poll probes readiness and, once up, opens the tunnel.
-// No long-lived background task is required.
-// ---------------------------------------------------------------------------
-
-// Generate the AI seed once and cache it, so re-provisioning (after a container
-// eviction) reuses the same content and the site name stays stable.
-async function getOrCreateSeed(env: Env, site: Site): Promise<{ seedJson: string; name: string }> {
-	const cached = await env.DEMO_KV.get(`seed:${site.id}`);
-	if (cached) return { seedJson: cached, name: site.name };
-	const { seed, plan } = await buildSiteSeed(env, site.prompt);
-	const seedJson = JSON.stringify(seed, null, 2);
-	await env.DEMO_KV.put(`seed:${site.id}`, seedJson);
-	return { seedJson, name: plan.title };
-}
-
-// Materialise the site in its container and (re)start the dev server. Idempotent
-// and cheap: prepare hard-links the pre-built snapshot, then seed → dev runs as a
-// single sequential background job inside the same container.
-async function kickProvision(env: Env, site: Site): Promise<Site> {
-	const id = site.id;
-	const dir = `/workspace/${id}`;
-	const sandbox = getSandbox(env.Sandbox, id, { normalizeId: true, sleepAfter: "1h" });
-
-	const prep = await sandbox.exec(`/opt/prepare-site.sh ${id}`);
-	if (!prep.success) throw new Error(`prepare failed: ${prep.stderr || prep.stdout}`);
-
-	const { seedJson, name } = await getOrCreateSeed(env, site);
-	await sandbox.writeFile(`${dir}/seed/seed.json`, seedJson);
-
-	// Seed (imports AI content) then start dev — sequential, single background job.
-	await sandbox.exec(
-		`sh -lc "(cd ${dir} && npx emdash seed seed/seed.json --on-conflict=update && nohup npm run dev) > /tmp/${id}.log 2>&1 & echo ok"`,
-	);
-
+function provisionEnv(env: Env): Record<string, string> {
 	return {
-		...site,
-		name,
-		status: "provisioning",
-		step: "Booting EmDash (migrate + seed + typegen)…",
-		bootStartedAt: Date.now(),
+		CLOUDFLARE_API_TOKEN: env.CLOUDFLARE_API_TOKEN,
+		CLOUDFLARE_ACCOUNT_ID: env.CLOUDFLARE_ACCOUNT_ID,
+		NAMESPACE: env.NAMESPACE,
+		SESSION_KV_ID: env.SESSION_KV_ID,
+		MEDIA_BUCKET: env.MEDIA_BUCKET,
+		SITE_HOST_SUFFIX: env.SITE_HOST_SUFFIX,
 	};
 }
 
-// Poll-time reconciler: ensure the site is running; rebuild from the snapshot if
-// the container was wiped. Returns the (possibly updated) site.
-async function advanceProvision(env: Env, site: Site): Promise<Site> {
-	if (site.status !== "provisioning") return site;
-	const id = site.id;
-
-	// Dev server never started yet → kick it off.
-	if (!site.bootStartedAt) {
-		try {
-			return await kickProvision(env, site);
-		} catch (err: any) {
-			return { ...site, status: "error", step: "Failed", error: String(err?.message || err) };
-		}
-	}
-
-	const sandbox = getSandbox(env.Sandbox, id, { normalizeId: true, sleepAfter: "1h" });
-
-	// One round-trip: readiness probe + does the site dir still exist?
-	let code = "";
-	let dirExists = true;
-	try {
-		const r = await sandbox.exec(
-			`sh -lc 'C=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:${PORT}/_emdash/admin 2>/dev/null); D=$(test -d /workspace/${id} && echo y || echo n); echo "$C|$D"'`,
-		);
-		const [c, d] = (r.stdout || "").trim().split("|");
-		code = c || "";
-		dirExists = d !== "n";
-	} catch (err) {
-		console.error("advance probe error", id, err);
-	}
-
-	if (code === "200" || code === "301" || code === "302") {
-		const tunnel = await sandbox.tunnels.get(PORT);
-		const url = `${tunnel.url}/_emdash/api/setup/dev-bypass?redirect=/_emdash/admin`;
-		return { ...site, status: "ready", step: "Live", url };
-	}
-
-	// Container was wiped (eviction/restart) — rebuild from the snapshot.
-	if (!dirExists) {
-		try {
-			return await kickProvision(env, { ...site, step: "Re-attaching to a fresh sandbox…" });
-		} catch (err: any) {
-			return { ...site, status: "error", step: "Failed", error: String(err?.message || err) };
-		}
-	}
-
-	if (Date.now() - site.bootStartedAt > 6 * 60 * 1000) {
-		return { ...site, status: "error", step: "Failed", error: "Timed out waiting for the CMS to boot." };
-	}
-	return { ...site, step: "Waiting for the CMS to come online…" };
+// Kick provisioning in the (shared) deployer container as a background job.
+async function kickProvision(env: Env, site: Site): Promise<void> {
+	const sandbox = deployer(env);
+	const sql = await env.DEMO_KV.get(`sql:${site.id}`);
+	if (!sql) throw new Error("missing generated seed sql");
+	await sandbox.writeFile(`/tmp/${site.id}.sql`, sql);
+	await sandbox.exec(
+		`sh -lc 'nohup /opt/provision.sh ${site.id} /tmp/${site.id}.sql > /tmp/${site.id}.log 2>&1 & echo ok'`,
+		{ env: provisionEnv(env) },
+	);
 }
 
-// ---------------------------------------------------------------------------
-// HTTP routes
-// ---------------------------------------------------------------------------
+// Poll reconciler: read the provision log; mark ready/error; re-kick if needed.
+async function advanceProvision(env: Env, site: Site): Promise<Site> {
+	if (site.status !== "provisioning") return site;
+	const now = Date.now();
+	let out = "";
+	try {
+		const log = await deployer(env).exec(`sh -lc 'tail -c 600 /tmp/${site.id}.log 2>/dev/null || true'`);
+		out = log.stdout || "";
+	} catch (err) {
+		// Container likely still cold-starting; fall through to re-kick logic.
+		console.error("advance log read failed", site.id, err);
+	}
+
+	if (out.includes("PROVISIONED")) {
+		return { ...site, status: "ready", step: "Live", url: `https://${site.id}.${env.SITE_HOST_SUFFIX}/` };
+	}
+
+	const started = out.includes("::");
+	if (!started) {
+		// Provision hasn't begun (first deploy / cold start). Re-kick, throttled.
+		if (!site.lastKickAt || now - site.lastKickAt > 15000) {
+			try {
+				await kickProvision(env, site);
+			} catch (err) {
+				console.error("re-kick failed (container warming?)", site.id, err);
+			}
+			return { ...site, lastKickAt: now, step: "Allocating deployer…" };
+		}
+		if (site.bootStartedAt && now - site.bootStartedAt > 6 * 60 * 1000) {
+			return { ...site, status: "error", step: "Failed", error: "Provisioning did not start in time." };
+		}
+		return { ...site, step: "Allocating deployer…" };
+	}
+
+	let step = "Deploying to Workers for Platforms…";
+	if (out.includes("::5")) step = "Seeding your content…";
+	else if (out.includes("::4")) step = "Bringing the CMS online…";
+	else if (out.includes("::3")) step = "Publishing to the edge…";
+	else if (out.includes("::2")) step = "Configuring bindings…";
+	else if (out.includes("::1")) step = "Creating your database…";
+
+	if (site.bootStartedAt && now - site.bootStartedAt > 6 * 60 * 1000) {
+		return { ...site, status: "error", step: "Failed", error: out.slice(-200) || "Provisioning timed out." };
+	}
+	return { ...site, step };
+}
+
 export default {
-	async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+	async fetch(request: Request, env: Env, _ctx: ExecutionContext): Promise<Response> {
 		const url = new URL(request.url);
 		const path = url.pathname;
 		const email = getCookie(request, COOKIE);
 
-		// --- API ---
 		if (path === "/api/login" && request.method === "POST") {
 			const body = (await request.json().catch(() => ({}))) as { email?: string };
 			const e = (body.email || "").trim().toLowerCase();
 			if (!validEmail(e)) return json({ error: "Enter a valid email address." }, { status: 400 });
-			const customer = await getCustomer(env, e);
-			await saveCustomer(env, customer);
+			await saveCustomer(env, await getCustomer(env, e));
 			return json(
 				{ email: e },
-				{
-					headers: {
-						"set-cookie": `${COOKIE}=${encodeURIComponent(e)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=86400`,
-					},
-				},
+				{ headers: { "set-cookie": `${COOKIE}=${encodeURIComponent(e)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=86400` } },
 			);
 		}
 
 		if (path === "/api/logout" && request.method === "POST") {
-			return json(
-				{ ok: true },
-				{ headers: { "set-cookie": `${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0` } },
-			);
+			return json({ ok: true }, { headers: { "set-cookie": `${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0` } });
 		}
 
 		if (path === "/api/me") {
-			if (!email) return json({ authenticated: false }, { status: 401 });
-			return json({ authenticated: true, email });
+			return email ? json({ authenticated: true, email }) : json({ authenticated: false }, { status: 401 });
 		}
 
 		if (path === "/api/sites" && request.method === "GET") {
 			if (!email) return json({ error: "unauthorized" }, { status: 401 });
-			const customer = await getCustomer(env, email);
-			return json({ sites: customer.sites, demoSites: DEMO_SITES });
+			const c = await getCustomer(env, email);
+			return json({ sites: c.sites, demoSites: DEMO_SITES });
 		}
 
 		if (path === "/api/sites" && request.method === "POST") {
@@ -255,67 +204,61 @@ export default {
 			const prompt = (body.prompt || "").trim();
 			if (prompt.length < 3) return json({ error: "Describe the site you want to build." }, { status: 400 });
 
+			// AI plan -> name + seed SQL (bounded, fast).
+			const plan = await generateSitePlan(env, prompt);
+			const id = labelize(plan.title);
+			const sql = planToSql(plan);
+			await env.DEMO_KV.put(`sql:${id}`, sql, { expirationTtl: 3600 });
+
 			let site: Site = {
-				id: siteIdFrom(prompt),
-				name: "New EmDash site",
+				id,
+				name: plan.title,
 				prompt,
 				status: "provisioning",
-				step: "Allocating sandbox container…",
+				step: "Allocating deployer…",
 				createdAt: Date.now(),
+				bootStartedAt: Date.now(),
+				lastKickAt: Date.now(),
 			};
-			const customer = await getCustomer(env, email);
-			customer.sites.unshift(site);
-			await saveCustomer(env, customer);
+			const c = await getCustomer(env, email);
+			c.sites.unshift(site);
+			await saveCustomer(env, c);
 
-			// Bounded synchronous work: snapshot → AI content → start dev server.
+			// Kick provisioning; if the container is still cold-starting this may
+			// throw — that's fine, the poll reconciler re-kicks until it lands.
 			try {
-				site = await kickProvision(env, site);
-			} catch (err: any) {
-				console.error("kickProvision error", site.id, err);
-				site = { ...site, status: "error", step: "Failed", error: String(err?.message || err) };
+				await kickProvision(env, site);
+			} catch (err) {
+				console.error("initial kick failed (container warming?)", id, err);
 			}
-			await updateSite(env, email, site.id, site);
 			return json({ site });
 		}
 
-		const siteMatch = path.match(/^\/api\/sites\/([a-z0-9-]+)$/);
-		if (siteMatch && request.method === "GET") {
+		const m = path.match(/^\/api\/sites\/([a-z0-9-]+)$/);
+		if (m && request.method === "GET") {
 			if (!email) return json({ error: "unauthorized" }, { status: 401 });
-			const customer = await getCustomer(env, email);
-			let site = customer.sites.find((s) => s.id === siteMatch[1]);
+			const c = await getCustomer(env, email);
+			let site = c.sites.find((s) => s.id === m[1]);
 			if (!site) return json({ error: "not found" }, { status: 404 });
 			if (site.status === "provisioning") {
-				const advanced = await advanceProvision(env, site);
-				if (advanced.status !== site.status || advanced.step !== site.step || advanced.url !== site.url) {
-					await updateSite(env, email, site.id, advanced);
+				const adv = await advanceProvision(env, site);
+				if (adv.status !== site.status || adv.step !== site.step || adv.url !== site.url) {
+					await updateSite(env, email, site.id, adv);
 				}
-				site = advanced;
+				site = adv;
 			}
 			return json({ site });
 		}
 
-		// Debug helper: inspect a site's sandbox (dev log + readiness probe).
-		const dbgMatch = path.match(/^\/api\/debug\/([a-z0-9-]+)$/);
-		if (dbgMatch && request.method === "GET") {
-			if (!email) return json({ error: "unauthorized" }, { status: 401 });
-			const id = dbgMatch[1];
-			const sandbox = getSandbox(env.Sandbox, id, { normalizeId: true, sleepAfter: "1h" });
-			const log = await sandbox.exec(`sh -lc 'tail -c 4000 /tmp/${id}.log 2>/dev/null || echo "(no log)"'`);
-			const probe = await sandbox.exec(`sh -lc 'curl -s -o /dev/null -w "%{http_code}" http://localhost:${PORT}/_emdash/admin || echo conn-fail'`);
-			const ps = await sandbox.exec(`sh -lc 'ps aux | grep -E "astro|node" | grep -v grep | head -5'`);
-			const dbq = await sandbox.exec(
-				`sh -lc 'cd /workspace/${id} && node -e "try{const db=require(\\"better-sqlite3\\")(\\"data.db\\");const tables=db.prepare(\\"select name from sqlite_master where type=\\x27table\\x27\\").all().map(t=>t.name);const out={tables};for(const t of tables){if(/content|post|entr/i.test(t)){try{out[t]=db.prepare(\\"select count(*) c from \\"+t).get().c}catch(e){}}}console.log(JSON.stringify(out))}catch(e){console.log(\\"ERR \\"+e.message)}"'`,
-			);
-			return json({ probe: (probe.stdout || "").trim(), db: (dbq.stdout || dbq.stderr || "").trim(), log: log.stdout || "", ps: ps.stdout || "" });
+		const dbg = path.match(/^\/api\/wfp-debug\/([a-z0-9-]+)$/);
+		if (dbg) {
+			const log = await deployer(env).exec(`sh -lc 'cat /tmp/${dbg[1]}.log 2>/dev/null; echo "---WRANGLER VER---"; wrangler --version 2>&1; echo "---WHOAMI---"; CLOUDFLARE_API_TOKEN='"'"''"'"' wrangler whoami 2>&1 | head -3'`, { env: provisionEnv(env) });
+			return json({ log: log.stdout || "", err: log.stderr || "" });
 		}
 
-		// --- App shell ---
 		if (path === "/" || path === "/index.html") {
-			return new Response(renderApp(), {
-				headers: { "content-type": "text/html; charset=utf-8" },
-			});
+			return new Response(renderApp(), { headers: { "content-type": "text/html; charset=utf-8" } });
 		}
-
 		return new Response("Not found", { status: 404 });
 	},
 };

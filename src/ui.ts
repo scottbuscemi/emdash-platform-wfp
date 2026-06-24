@@ -181,7 +181,7 @@ export function renderApp(): string {
     <div class="sec-head" style="margin-top:34px;"><h2>Existing WordPress sites</h2></div>
     <div class="list" id="demoList"></div>
 
-    <p class="hint">This is a demo of an agent-native hosting experience. New sites are real EmDash CMS instances running in isolated Cloudflare Sandboxes, provisioned from a pre-built snapshot.</p>
+    <p class="hint">This is a demo of an agent-native hosting experience. New sites are real EmDash CMS instances deployed to Cloudflare Workers for Platforms — isolated per-tenant Workers with their own database, provisioned in seconds with no build step.</p>
   </div>
 </div>
 
@@ -224,7 +224,7 @@ function emdashCard(site) {
         <div class="name">\${escapeHtml(site.name)} <span class="pill emdash">EmDash</span> <span class="pill live">● Live</span></div>
         <div class="url">\${escapeHtml(site.url.replace(/\\/_emdash.*$/, "").replace("https://",""))} · "\${escapeHtml(site.prompt)}"</div>
       </div>
-      <a class="btn open-btn" target="_blank" rel="noopener" href="\${site.url}">Open admin →</a>\`;
+      <a class="btn open-btn" target="_blank" rel="noopener" href="\${site.url}">Open site →</a>\`;
   } else if (site.status === "error") {
     div.innerHTML = \`
       <div class="fav">⚠️</div>

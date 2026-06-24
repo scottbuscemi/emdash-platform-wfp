@@ -202,7 +202,8 @@ export interface BuiltSeed {
 	plan: SitePlan;
 }
 
-export async function buildSiteSeed(env: Env, prompt: string): Promise<BuiltSeed> {
+// Plan generation with one retry, falling back to a derived plan.
+export async function generateSitePlan(env: Env, prompt: string): Promise<SitePlan> {
 	let plan: SitePlan | null = null;
 	for (let attempt = 0; attempt < 2 && !plan; attempt++) {
 		try {
@@ -211,7 +212,34 @@ export async function buildSiteSeed(env: Env, prompt: string): Promise<BuiltSeed
 			console.error(`AI plan generation attempt ${attempt + 1} failed:`, err);
 		}
 	}
-	if (!plan) plan = fallbackPlan(prompt);
+	return plan || fallbackPlan(prompt);
+}
+
+// Emit EmDash D1 seed SQL from a plan: site title/tagline into `options`,
+// posts into `ec_posts` as Portable Text. FK columns are nulled (content lives
+// on the row); `defer_foreign_keys` keeps the load order-independent.
+export function planToSql(plan: SitePlan): string {
+	const esc = (s: string) => String(s).replace(/'/g, "''");
+	const jval = (s: string) => `'${esc(JSON.stringify(s))}'`; // options value = JSON-encoded
+	const now = new Date().toISOString().replace("T", " ").slice(0, 19);
+	const rid = () => "p" + Math.random().toString(36).slice(2, 12);
+
+	let sql = "PRAGMA defer_foreign_keys=true;\nDELETE FROM ec_posts;\n";
+	sql += `INSERT OR REPLACE INTO options (name,value) VALUES ('site:title', ${jval(plan.title)});\n`;
+	sql += `INSERT OR REPLACE INTO options (name,value) VALUES ('site:tagline', ${jval(plan.tagline)});\n`;
+	keyCounter = 0;
+	plan.posts.slice(0, 4).forEach((post, i) => {
+		const content = JSON.stringify(toPortableText(post));
+		sql +=
+			`INSERT INTO ec_posts (id,slug,status,created_at,updated_at,published_at,version,locale,title,content,excerpt) VALUES (` +
+			`'${rid()}','${slugify(post.title)}-${i}','published','${now}','${now}','${now}',1,'en',` +
+			`'${esc(post.title)}','${esc(content)}','${esc(post.excerpt)}');\n`;
+	});
+	return sql;
+}
+
+export async function buildSiteSeed(env: Env, prompt: string): Promise<BuiltSeed> {
+	const plan = await generateSitePlan(env, prompt);
 
 	keyCounter = 0;
 	const seed = JSON.parse(JSON.stringify(baseSeed));

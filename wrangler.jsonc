@@ -1,47 +1,32 @@
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
-	"name": "emdash-platform-demo",
+	"name": "emdash-platform-wfp",
 	"main": "src/index.ts",
 	"compatibility_date": "2026-06-24",
 	"compatibility_flags": ["nodejs_compat"],
-	"observability": {
-		"enabled": true
-	},
+	"observability": { "enabled": true },
 	"vars": {
-		// Multiplex all Sandbox SDK operations over one WebSocket (required for
-		// sandbox.tunnels, and keeps us under subrequest limits during polling).
-		"SANDBOX_TRANSPORT": "rpc"
+		"NAMESPACE": "emdash-sites",
+		"SESSION_KV_ID": "4d76ca2974de4ba2990dd23c99576d94",
+		"MEDIA_BUCKET": "my-emdash-media",
+		"SITE_HOST_SUFFIX": "sites.scottwebsites.com",
+		"CLOUDFLARE_ACCOUNT_ID": "4b0308cd21af2c0b138f567f31809416"
+		// CLOUDFLARE_API_TOKEN is set via: wrangler secret put CLOUDFLARE_API_TOKEN
 	},
 	"containers": [
 		{
 			"class_name": "Sandbox",
 			"image": "./Dockerfile",
-			// 1 vCPU / 6 GiB — comfortable headroom for `astro dev` + better-sqlite3.
-			"instance_type": "standard-2",
-			"max_instances": 20
+			"instance_type": "standard-1",
+			"max_instances": 3
 		}
 	],
 	"durable_objects": {
-		"bindings": [
-			{
-				"class_name": "Sandbox",
-				"name": "Sandbox"
-			}
-		]
+		"bindings": [{ "class_name": "Sandbox", "name": "Sandbox" }]
 	},
-	"migrations": [
-		{
-			"new_sqlite_classes": ["Sandbox"],
-			"tag": "v1"
-		}
-	],
+	"migrations": [{ "new_sqlite_classes": ["Sandbox"], "tag": "v1" }],
 	"kv_namespaces": [
-		{
-			"binding": "DEMO_KV",
-			"id": "2deeb713cdf34eca860fb61314d2fdaa"
-		}
+		{ "binding": "DEMO_KV", "id": "1e25b164570a4d51bf908e32ddd5ef67" }
 	],
-	"ai": {
-		"binding": "AI"
-	}
+	"ai": { "binding": "AI" }
 }

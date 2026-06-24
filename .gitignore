@@ -5,3 +5,6 @@ dist/
 *.log
 .DS_Store
 worker-configuration.d.ts
+
+# WfP deployer build artifact (regenerate via a patched `npm run build` of the cloudflare EmDash template)
+wfp/deployer/emdash/
