@@ -1,5 +1,6 @@
 import { getSandbox } from "@cloudflare/sandbox";
 import { generateSiteBrief, briefToSql } from "./ai";
+import { templateById } from "./templates";
 import { renderApp } from "./ui";
 
 // Re-export the Sandbox Durable Object class (required by the Sandbox SDK).
@@ -13,6 +14,7 @@ export interface Env {
 	// Provisioning config / secrets
 	CLOUDFLARE_API_TOKEN: string;
 	CLOUDFLARE_ACCOUNT_ID: string;
+	UNSPLASH_ACCESS_KEY?: string;
 	NAMESPACE: string;
 	SESSION_KV_ID: string;
 	MEDIA_BUCKET: string;
@@ -32,6 +34,7 @@ interface Site {
 	createdAt: number;
 	bootStartedAt?: number;
 	lastKickAt?: number;
+	template?: string;
 }
 
 interface Customer {
@@ -40,7 +43,7 @@ interface Customer {
 }
 
 const COOKIE = "edemo_email";
-const DEPLOYER = "deployer-v4"; // shared deployer sandbox id (bump to force a fresh image)
+const DEPLOYER = "deployer-v7"; // shared deployer sandbox id (bump to force a fresh image)
 
 const DEMO_SITES = [
 	{ name: "Riverside Dental", url: "https://riverside-dental.wpdemo.host", engine: "WordPress 6.5", tag: "Business", visits: "12.4k / mo" },
@@ -219,6 +222,7 @@ export default {
 				createdAt: Date.now(),
 				bootStartedAt: Date.now(),
 				lastKickAt: Date.now(),
+				template: templateById(brief.template).label,
 			};
 			const c = await getCustomer(env, email);
 			c.sites.unshift(site);

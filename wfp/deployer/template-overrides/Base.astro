@@ -11,6 +11,7 @@ import LiveSearch from "emdash/ui/search";
 import { Font } from "astro:assets";
 import { resolveBlogSiteIdentity } from "../utils/site-identity";
 import "../styles/theme.css";
+import "../styles/themes.css";
 
 interface Props {
 	title: string;
@@ -49,6 +50,7 @@ const brandAccent = typeof _brand?.brand_accent === "string" && HEX.test(_brand.
 const brandAccentHover =
 	typeof _brand?.brand_accent_hover === "string" && HEX.test(_brand.brand_accent_hover) ? _brand.brand_accent_hover : null;
 const siteMode = _brand?.color_mode === "dark" || _brand?.color_mode === "light" ? (_brand.color_mode as string) : null;
+const siteTheme = typeof _brand?.theme === "string" && /^[a-z][a-z0-9-]{0,30}$/.test(_brand.theme) ? (_brand.theme as string) : "classic";
 const brandCss = brandAccent
 	? `:root,:root.dark{--color-accent:${brandAccent};${brandAccentHover ? `--color-accent-hover:${brandAccentHover};` : ""}}`
 	: null;
@@ -88,12 +90,20 @@ const isLoggedIn = !!Astro.locals.user;
 ---
 
 <!doctype html>
-<html lang="en" class={siteMode ?? undefined}>
+<html lang="en" class={siteMode ?? undefined} data-theme={siteTheme}>
 	<head>
 		<meta charset="UTF-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
 		<Font cssVariable="--font-sans" preload />
 		<Font cssVariable="--font-mono" />
+		<Font cssVariable="--font-inter" />
+		<Font cssVariable="--font-dmsans" />
+		<Font cssVariable="--font-poppins" />
+		<Font cssVariable="--font-space" />
+		<Font cssVariable="--font-archivo" />
+		<Font cssVariable="--font-fraunces" />
+		<Font cssVariable="--font-playfair" />
+		<Font cssVariable="--font-baskerville" />
 		<title>{fullTitle}</title>
 		<EmDashHead page={pageCtx} />
 		{brandCss && <style is:inline set:html={brandCss} />}

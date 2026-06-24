@@ -1,0 +1,115 @@
+/*
+ * Template registry — visual presets.
+ *
+ * Each template is selected per-site via the seeded `site:theme` option, applied
+ * as <html data-theme="ID"> by Base.astro. A preset sets the font pairing
+ * (--font-display / --font-sans), shape (--radius), header layout, and hero
+ * treatment. The per-site accent color (set by AI) layers on top, so two sites
+ * on the same template still look distinct.
+ *
+ * Add a template: add a registry entry (src/templates.ts) + a block below.
+ */
+
+:root {
+	--font-display: var(--font-sans);
+}
+h1, h2, h3, h4, h5, h6 { font-family: var(--font-display); }
+
+/* ---- header archetypes (opt-in via data-theme) ---- */
+html[data-theme] .nav { gap: var(--spacing-4); }
+
+/* Centered logo, nav beneath */
+html[data-theme="bistro"] .nav,
+html[data-theme="boutique"] .nav,
+html[data-theme="wellness"] .nav,
+html[data-theme="hospitality"] .nav {
+	flex-direction: column;
+	justify-content: center;
+	text-align: center;
+}
+html[data-theme="bistro"] .nav .site-title,
+html[data-theme="boutique"] .nav .site-title,
+html[data-theme="wellness"] .nav .site-title,
+html[data-theme="hospitality"] .nav .site-title {
+	order: -1;
+	font-size: var(--font-size-xl);
+}
+html[data-theme="bistro"] .nav-right,
+html[data-theme="boutique"] .nav-right,
+html[data-theme="wellness"] .nav-right,
+html[data-theme="hospitality"] .nav-right {
+	margin-inline-start: 0;
+	justify-content: center;
+}
+
+/* Uppercase, tracked nav links */
+html[data-theme="bistro"] .nav-links a,
+html[data-theme="boutique"] .nav-links a,
+html[data-theme="studio"] .nav-links a,
+html[data-theme="fit"] .nav-links a {
+	text-transform: uppercase;
+	letter-spacing: 0.1em;
+	font-size: var(--font-size-xs);
+	font-weight: 600;
+}
+
+/* Pill nav */
+html[data-theme="wellness"] .nav-links a {
+	padding: 6px 14px;
+	border-radius: 999px;
+}
+html[data-theme="wellness"] .nav-links a:hover { background: var(--color-surface); }
+
+/* ---- hero archetypes ---- */
+/* Left-aligned hero text */
+html[data-theme="studio"] .hero,
+html[data-theme="fit"] .hero { place-items: center start; text-align: left; }
+html[data-theme="studio"] .hero-inner,
+html[data-theme="fit"] .hero-inner { align-items: flex-start; margin: 0 auto; width: 100%; max-width: var(--wide-width); padding: 0 var(--spacing-6); }
+
+/* Minimal light hero (no photo) — editorial */
+html[data-theme="journal"] .hero { background-image: none !important; background: var(--color-bg-subtle); min-height: 46vh; border-bottom: 1px solid var(--color-border); }
+html[data-theme="journal"] .hero-overlay { display: none; }
+html[data-theme="journal"] .hero-inner { color: var(--color-text); }
+html[data-theme="journal"] .hero-inner h1, html[data-theme="journal"] .hero-inner p { color: var(--color-text); text-shadow: none; }
+
+/* Accent color-band hero (no photo) */
+html[data-theme="tech"] .hero, html[data-theme="boutique"] .hero { background-image: none !important; background: var(--color-accent); min-height: 56vh; }
+html[data-theme="tech"] .hero-overlay, html[data-theme="boutique"] .hero-overlay { display: none; }
+html[data-theme="boutique"] .hero { background: var(--color-bg); min-height: 52vh; }
+html[data-theme="boutique"] .hero-inner h1, html[data-theme="boutique"] .hero-inner p { color: var(--color-text); text-shadow: none; }
+
+/* =================== TEMPLATE PRESETS =================== */
+
+/* classic — clean professional default */
+html[data-theme="classic"] { --font-display: var(--font-inter); --font-sans: var(--font-inter); --radius: 4px; --radius-lg: 8px; }
+
+/* bistro — warm serif, cafes & restaurants */
+html[data-theme="bistro"] { --font-display: var(--font-fraunces); --font-sans: var(--font-inter); --radius: 10px; --radius-lg: 16px; }
+
+/* boutique — elegant editorial serif, beauty & fashion */
+html[data-theme="boutique"] { --font-display: var(--font-playfair); --font-sans: var(--font-inter); --radius: 2px; --radius-lg: 4px; }
+html[data-theme="boutique"] .nav-links a { letter-spacing: 0.18em; }
+
+/* studio — bold modern, agencies & creative */
+html[data-theme="studio"] { --font-display: var(--font-space); --font-sans: var(--font-space); --radius: 0px; --radius-lg: 0px; }
+html[data-theme="studio"] .hero h1 { font-size: clamp(3rem, 9vw, 6rem); letter-spacing: -0.04em; }
+
+/* fit — high-energy, gyms & sports */
+html[data-theme="fit"] { --font-display: var(--font-archivo); --font-sans: var(--font-inter); --radius: 0px; --radius-lg: 2px; }
+html[data-theme="fit"] .hero h1 { text-transform: uppercase; letter-spacing: -0.01em; }
+
+/* wellness — soft & rounded, spa & health */
+html[data-theme="wellness"] { --font-display: var(--font-poppins); --font-sans: var(--font-dmsans); --radius: 16px; --radius-lg: 24px; }
+
+/* tech — modern SaaS/startup */
+html[data-theme="tech"] { --font-display: var(--font-space); --font-sans: var(--font-inter); --radius: 8px; --radius-lg: 14px; }
+
+/* journal — editorial blog/news */
+html[data-theme="journal"] { --font-display: var(--font-baskerville); --font-sans: var(--font-inter); --radius: 2px; --radius-lg: 4px; }
+
+/* craft — artisan makers, roasters, breweries */
+html[data-theme="craft"] { --font-display: var(--font-fraunces); --font-sans: var(--font-space); --radius: 4px; --radius-lg: 8px; }
+
+/* hospitality — hotels, B&Bs, venues */
+html[data-theme="hospitality"] { --font-display: var(--font-playfair); --font-sans: var(--font-dmsans); --radius: 8px; --radius-lg: 14px; }

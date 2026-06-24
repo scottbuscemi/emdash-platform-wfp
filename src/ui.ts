@@ -102,6 +102,7 @@ export function renderApp(): string {
   .pill.emdash { color: #c7b6ff; border-color: #4a3d7a; background: #221a3e; }
   .pill.wp { color: #8fb6ff; border-color: #2c3a63; background: #161f3a; }
   .pill.live { color: var(--good); border-color: #1d5b46; background: #0f2b22; }
+  .pill.tpl { color: #ffd9a8; border-color: #5b4422; background: #2b2010; }
   .pill.err { color: var(--bad); border-color: #5b1d1d; background: #2b0f0f; }
   .open-btn { text-decoration: none; }
   .card-actions { display: flex; gap: 8px; flex: none; align-items: center; }
@@ -223,7 +224,7 @@ function emdashCard(site) {
     div.innerHTML = \`
       <div class="fav">\${favicon(site.name)}</div>
       <div class="grow">
-        <div class="name">\${escapeHtml(site.name)} <span class="pill emdash">EmDash</span> <span class="pill live">● Live</span></div>
+        <div class="name">\${escapeHtml(site.name)} <span class="pill emdash">EmDash</span> \${site.template ? '<span class="pill tpl">'+escapeHtml(site.template)+' template</span>' : ''} <span class="pill live">● Live</span></div>
         <div class="url">\${escapeHtml(site.url.replace(/\\/_emdash.*$/, "").replace("https://",""))} · "\${escapeHtml(site.prompt)}"</div>
       </div>
       <div class="card-actions">
@@ -242,7 +243,7 @@ function emdashCard(site) {
     div.innerHTML = \`
       <div class="spinner"></div>
       <div class="grow">
-        <div class="name">Building "\${escapeHtml(site.prompt)}"</div>
+        <div class="name">Building "\${escapeHtml(site.prompt)}" \${site.template ? '<span class="pill tpl">'+escapeHtml(site.template)+' template</span>' : ''}</div>
         <div class="step">\${escapeHtml(site.step || "Starting…")}</div>
         <div class="bar"><i style="width:\${stepPct(site.step)}%"></i></div>
       </div>\`;

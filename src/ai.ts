@@ -2,8 +2,11 @@
 // + accent color, a marketing homepage (hero, highlights, testimonials, visit
 // info, gallery), an About page, and a few news posts — emitted as D1 seed SQL.
 
+import { templateById, pickTemplateByKeywords, templateMenu } from "./templates";
+
 interface Env {
 	AI: Ai;
+	UNSPLASH_ACCESS_KEY?: string;
 }
 
 const MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
@@ -23,11 +26,13 @@ export interface BriefPost {
 	heading: string;
 	paragraphs: string[];
 	imageKeywords: string;
+	imageUrl?: string;
 }
 
 export interface SiteBrief {
 	title: string;
 	tagline: string;
+	template: string;
 	accent: string;
 	accentHover: string;
 	colorMode: "light" | "dark";
@@ -44,6 +49,8 @@ export interface SiteBrief {
 	categories: string[];
 	posts: BriefPost[];
 	footerBlurb: string;
+	heroImageUrl?: string;
+	galleryUrls?: string[];
 }
 
 // ---------------------------------------------------------------------------
@@ -64,6 +71,37 @@ function hashLock(s: string): number {
 function imageUrl(keywords: string, lockSeed: string): string {
 	const kw = encodeURIComponent((keywords || "abstract").trim().replace(/\s+/g, ","));
 	return `https://loremflickr.com/1200/800/${kw}?lock=${hashLock(lockSeed)}`;
+}
+
+// Topic-relevant royalty-free images from Unsplash (one search per site, then
+// distribute results across hero/posts/gallery). Falls back to loremflickr.
+async function unsplashSearch(key: string, query: string, count: number): Promise<string[]> {
+	const u = `https://api.unsplash.com/search/photos?query=${encodeURIComponent(query)}&per_page=${count}&orientation=landscape&content_filter=high`;
+	const r = await fetch(u, { headers: { Authorization: `Client-ID ${key}`, "Accept-Version": "v1" } });
+	if (!r.ok) throw new Error(`unsplash ${r.status}`);
+	const j: any = await r.json();
+	return (j.results || [])
+		.map((p: any) => p?.urls?.raw)
+		.filter((x: any): x is string => typeof x === "string")
+		.map((raw: string) => `${raw}&w=1200&h=800&fit=crop&q=80`);
+}
+
+async function resolveImages(env: Env, brief: SiteBrief): Promise<void> {
+	const query = (brief.heroKeywords || brief.title).replace(/,/g, " ").trim();
+	let pool: string[] = [];
+	if (env.UNSPLASH_ACCESS_KEY) {
+		try {
+			pool = await unsplashSearch(env.UNSPLASH_ACCESS_KEY, query, 12);
+		} catch (err) {
+			console.error("Unsplash search failed, falling back to loremflickr:", err);
+		}
+	}
+	const pick = (i: number, kwSeed: string, kws: string) => (pool.length ? pool[i % pool.length] : imageUrl(kws, kwSeed));
+	brief.heroImageUrl = pick(0, "hero-" + brief.title, `${brief.heroKeywords} ${brief.title}`);
+	brief.posts.forEach((p, i) => {
+		p.imageUrl = pick(i + 1, "post-" + i + p.title, p.imageKeywords);
+	});
+	brief.galleryUrls = [1, 2, 3, 4].map((i) => pick(i + 1, "gal-" + i, brief.posts[i % brief.posts.length]?.imageKeywords || brief.heroKeywords));
 }
 const isHex = (s: unknown): s is string => typeof s === "string" && /^#[0-9a-fA-F]{6}$/.test(s);
 
@@ -102,6 +140,7 @@ function fallbackBrief(prompt: string): SiteBrief {
 	return {
 		title,
 		tagline: `${clean || "What we do"}, done right.`,
+		template: pickTemplateByKeywords(prompt),
 		accent: "#b5651d",
 		accentHover: "#8a4e16",
 		colorMode: "light",
@@ -139,9 +178,12 @@ async function generateOnce(env: Env, prompt: string): Promise<SiteBrief> {
 		"You are a brand and web designer creating a complete marketing website for a small business or organization from a short description.",
 		"Respond with STRICT JSON only — no markdown, no commentary.",
 		"This is a MARKETING homepage, not a blog. Lead with the brand, value proposition, highlights, and a reason to visit.",
+		"Pick the single best-fit template id for this business from this list:",
+		templateMenu(),
 		"Schema:",
 		`{
   "title": string,            // 1-3 word brand name, NOT the raw prompt
+  "template": string,         // the best-fit template id from the list above
   "tagline": string,          // short, confident
   "accent": string,           // brand accent #rrggbb, opinionated for the niche
   "accentHover": string,      // slightly darker #rrggbb
@@ -202,9 +244,15 @@ async function generateOnce(env: Env, prompt: string): Promise<SiteBrief> {
 		imageKeywords: str(x.imageKeywords) || str(p.heroKeywords) || (cats[0] ?? "storefront"),
 	}));
 
+	const chosenTemplate =
+		typeof p.template === "string" && templateById(p.template).id === p.template
+			? p.template
+			: pickTemplateByKeywords(`${prompt} ${p.title} ${p.tagline ?? ""}`);
+
 	return {
 		title: String(p.title).slice(0, 60),
 		tagline: str(p.tagline, fb.tagline).slice(0, 160),
+		template: chosenTemplate,
 		accent: isHex(p.accent) ? p.accent : fb.accent,
 		accentHover: isHex(p.accentHover) ? p.accentHover : fb.accentHover,
 		colorMode: p.colorMode === "dark" ? "dark" : "light",
@@ -233,14 +281,17 @@ async function generateOnce(env: Env, prompt: string): Promise<SiteBrief> {
 }
 
 export async function generateSiteBrief(env: Env, prompt: string): Promise<SiteBrief> {
-	for (let attempt = 0; attempt < 2; attempt++) {
+	let brief: SiteBrief | null = null;
+	for (let attempt = 0; attempt < 2 && !brief; attempt++) {
 		try {
-			return await generateOnce(env, prompt);
+			brief = await generateOnce(env, prompt);
 		} catch (err) {
 			console.error(`brief attempt ${attempt + 1} failed:`, err);
 		}
 	}
-	return fallbackBrief(prompt);
+	if (!brief) brief = fallbackBrief(prompt);
+	await resolveImages(env, brief);
+	return brief;
 }
 
 // ---------------------------------------------------------------------------
@@ -256,8 +307,11 @@ export function briefToSql(brief: SiteBrief): string {
 	const L: string[] = ["PRAGMA defer_foreign_keys=true;"];
 	const opt = (k: string, v: unknown) => L.push(`INSERT OR REPLACE INTO options (name,value) VALUES ('${k}', ${jval(v)});`);
 
-	const heroImage = imageUrl(brief.heroKeywords, "hero-" + brief.title);
-	const gallery = brief.posts.slice(0, 4).map((p, i) => imageUrl(p.imageKeywords, "gal-" + i + p.title));
+	const heroImage = brief.heroImageUrl || imageUrl(brief.heroKeywords, "hero-" + brief.title);
+	const gallery =
+		brief.galleryUrls && brief.galleryUrls.length
+			? brief.galleryUrls
+			: brief.posts.slice(0, 4).map((p, i) => imageUrl(p.imageKeywords, "gal-" + i + p.title));
 
 	// settings + branding
 	opt("site:title", brief.title);
@@ -265,6 +319,7 @@ export function briefToSql(brief: SiteBrief): string {
 	opt("site:brand_accent", brief.accent);
 	opt("site:brand_accent_hover", brief.accentHover);
 	opt("site:color_mode", brief.colorMode);
+	opt("site:theme", brief.template);
 	// marketing homepage content
 	opt("site:hero_headline", brief.heroHeadline);
 	opt("site:hero_subhead", brief.heroSubhead);
@@ -307,7 +362,7 @@ export function briefToSql(brief: SiteBrief): string {
 	brief.posts.forEach((post, i) => {
 		const id = ulid();
 		const slug = `${slugify(post.title)}-${i}`;
-		const img = JSON.stringify({ src: imageUrl(post.imageKeywords, slug), alt: post.title, width: 1200, height: 800 });
+		const img = JSON.stringify({ src: post.imageUrl || imageUrl(post.imageKeywords, slug), alt: post.title, width: 1200, height: 800 });
 		const content = JSON.stringify(blocks(post.paragraphs, post.heading));
 		L.push(
 			`INSERT INTO ec_posts (id,slug,status,created_at,updated_at,published_at,version,locale,title,featured_image,content,excerpt) VALUES ('${id}','${slug}','published','${ts(i)}','${ts(i)}','${ts(i)}',1,'en','${esc(post.title)}','${esc(img)}','${esc(content)}','${esc(post.excerpt)}');`,

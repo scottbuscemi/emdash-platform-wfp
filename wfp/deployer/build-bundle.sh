@@ -27,6 +27,8 @@ sed -i.bak '/Custom component embeds (Mux/d; /show a placeholder - full implemen
 echo "Applying template overrides ..."
 cp "$HERE/template-overrides/Base.astro" src/layouts/Base.astro
 cp "$HERE/template-overrides/index.astro" src/pages/index.astro
+cp "$HERE/template-overrides/astro.config.mjs" astro.config.mjs
+cp "$HERE/template-overrides/themes.css" src/styles/themes.css
 
 echo "Building ..."
 npm run build
