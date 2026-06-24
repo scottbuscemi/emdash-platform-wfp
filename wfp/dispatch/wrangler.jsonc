@@ -1,0 +1,10 @@
+{
+  "name": "wfp-dispatch",
+  "main": "index.js",
+  "compatibility_date": "2026-06-24",
+  "workers_dev": true,
+  "dispatch_namespaces": [{ "binding": "DISPATCHER", "namespace": "emdash-sites" }],
+  "routes": [
+    { "pattern": "*.sites.scottwebsites.com/*", "zone_name": "scottwebsites.com" }
+  ]
+}
