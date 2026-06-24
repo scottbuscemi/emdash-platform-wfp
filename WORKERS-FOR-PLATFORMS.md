@@ -80,3 +80,9 @@ itself can be attached via wrangler (`workers_routes` is authorized).
   control-panel Worker can trigger it via the Sandbox SDK (Workers can't run wrangler).
 - Swap the control panel's container-dev-server path for this WfP path; move AI→SQL
   into the Worker; route by subdomain once DNS/cert exist.
+
+## Clean subdomain routing LIVE ✅
+- ACM cert for `*.sites.scottwebsites.com` active; wildcard DNS + dispatch route in place.
+- **https://vinyl-vault.sites.scottwebsites.com** serves the AI site over HTTPS
+  (home 200, RSS posts, `/posts` 200, `/_astro/*` assets 200) — production-credible
+  per-site URLs, no per-site build.
