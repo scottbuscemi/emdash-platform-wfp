@@ -3,8 +3,14 @@
   "main": "index.js",
   "compatibility_date": "2026-06-24",
   "workers_dev": true,
+  "vars": {
+    // Must match SITE_HOST_SUFFIX in the platform Worker's wrangler.jsonc.
+    "SITE_HOST_SUFFIX": "sites.example.com"
+  },
   "dispatch_namespaces": [{ "binding": "DISPATCHER", "namespace": "emdash-sites" }],
   "routes": [
-    { "pattern": "*.sites.scottwebsites.com/*", "zone_name": "scottwebsites.com" }
+    // Wildcard route on your zone. Requires a proxied wildcard DNS record for
+    // *.sites.<yourdomain> and (for the 2-level wildcard) an ACM certificate.
+    { "pattern": "*.sites.example.com/*", "zone_name": "example.com" }
   ]
 }

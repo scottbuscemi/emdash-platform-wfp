@@ -36,4 +36,6 @@ npm run build
 rm -rf "$HERE/emdash/dist"
 mkdir -p "$HERE/emdash"
 cp -a dist "$HERE/emdash/dist"
+# Drop the local dev secrets file the Cloudflare adapter emits (not used at deploy).
+rm -f "$HERE/emdash/dist/server/.dev.vars"
 echo "Done -> $HERE/emdash/dist"

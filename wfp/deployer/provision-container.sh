@@ -14,7 +14,7 @@ export MEDIA_BUCKET="${MEDIA_BUCKET:-my-emdash-media}"
 export DIST="/opt/emdash/dist"
 export SITE
 export DBNAME="${SITE}-db"
-HOST_SUFFIX="${SITE_HOST_SUFFIX:-sites.scottwebsites.com}"
+HOST_SUFFIX="${SITE_HOST_SUFFIX:-sites.example.com}"
 CFG="/tmp/${SITE}.wrangler.json"
 export CFG
 

@@ -6,5 +6,20 @@ dist/
 .DS_Store
 worker-configuration.d.ts
 
-# WfP deployer build artifact (regenerate via a patched `npm run build` of the cloudflare EmDash template)
+# Secrets / credentials — never commit
+*.env
+.env
+.env.*
+cf-token.env
+*.pem
+*.crt
+*.key
+
+# Local-only presenter guide (not for the public repo)
+DEMO-GUIDE.md
+
+# Corporate proxy CA (drop your own into wfp/deployer/certs/ for proxy builds)
+wfp/deployer/certs/*.crt
+
+# Pre-built EmDash bundle is generated during the Docker image build, never committed
 wfp/deployer/emdash/

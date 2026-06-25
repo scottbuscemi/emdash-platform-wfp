@@ -21,8 +21,8 @@ What's been validated live in Scott Buscemi's account:
 | Public pages render with content | ✅ RSS items, `/posts` 200, post cards (works in prod — build fix) |
 
 ### Resources created during validation
-- Dispatch namespace: `emdash-sites` (`d7b0239f-167b-45e1-a083-3abb219de7cb`)
-- Dispatch router Worker: `wfp-dispatch` → `https://wfp-dispatch.scott-buscemi.workers.dev`
+- Dispatch namespace: `emdash-sites`
+- Dispatch router Worker: `wfp-dispatch` → `https://wfp-dispatch.<your-subdomain>.workers.dev`
 - Test site script in namespace: `wfp-emdash-site`
 - Test D1: `wfp-test-site`, R2: `my-emdash-media`, KV (SESSION): `4d76ca29…`
 
@@ -64,14 +64,14 @@ Validated end-to-end with real AI content:
   warm once to auto-migrate → load the seed SQL. ~deploy time, no build.
 
 Live examples (path routing on workers.dev until DNS/cert are in place):
-- https://wfp-dispatch.scott-buscemi.workers.dev/__s/vinyl-vault/rss.xml
+- https://wfp-dispatch.<your-subdomain>.workers.dev/__s/vinyl-vault/rss.xml
   → "Vinyl Vault" + 3 AI posts (prompt: "a vintage vinyl record shop…")
 
 ## Blocked on credentials: clean routing
-`*.sites.scottwebsites.com` needs (1) a proxied wildcard DNS record and (2) an ACM
+`*.sites.yourdomain.com` needs (1) a proxied wildcard DNS record and (2) an ACM
 advanced certificate. The wrangler OAuth token can do Workers/D1/KV/dispatch but
 **not** Zone DNS:Edit or SSL cert packs. To finish clean per-site URLs, provide an
-API token with `Zone:DNS:Edit` + `SSL and Certificates:Edit` on `scottwebsites.com`
+API token with `Zone:DNS:Edit` + `SSL and Certificates:Edit` on `yourdomain.com`
 (or add the wildcard record + order the ACM cert in the dashboard). The Worker route
 itself can be attached via wrangler (`workers_routes` is authorized).
 
@@ -82,8 +82,8 @@ itself can be attached via wrangler (`workers_routes` is authorized).
   into the Worker; route by subdomain once DNS/cert exist.
 
 ## Clean subdomain routing LIVE ✅
-- ACM cert for `*.sites.scottwebsites.com` active; wildcard DNS + dispatch route in place.
-- **https://vinyl-vault.sites.scottwebsites.com** serves the AI site over HTTPS
+- ACM cert for `*.sites.yourdomain.com` active; wildcard DNS + dispatch route in place.
+- **https://vinyl-vault.sites.yourdomain.com** serves the AI site over HTTPS
   (home 200, RSS posts, `/posts` 200, `/_astro/*` assets 200) — production-credible
   per-site URLs, no per-site build.
 
@@ -112,4 +112,4 @@ the EmDashMedia bug (PR #1613), applies `template-overrides/`, and builds to
 new image (the warm one keeps the old image during async rollout), then
 `npx wrangler deploy`.
 
-Example live site: https://brewed-awakening-vho7.sites.scottwebsites.com
+Example live site: https://brewed-awakening-vho7.sites.yourdomain.com

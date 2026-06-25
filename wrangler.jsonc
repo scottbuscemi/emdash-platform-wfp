@@ -6,12 +6,22 @@
 	"compatibility_flags": ["nodejs_compat"],
 	"observability": { "enabled": true },
 	"vars": {
+		// Dispatch namespace that holds the per-customer site Workers.
+		// Create it: `npx wrangler dispatch-namespace create emdash-sites`
 		"NAMESPACE": "emdash-sites",
-		"SESSION_KV_ID": "4d76ca2974de4ba2990dd23c99576d94",
-		"MEDIA_BUCKET": "my-emdash-media",
-		"SITE_HOST_SUFFIX": "sites.scottwebsites.com",
-		"CLOUDFLARE_ACCOUNT_ID": "4b0308cd21af2c0b138f567f31809416"
-		// CLOUDFLARE_API_TOKEN is set via: wrangler secret put CLOUDFLARE_API_TOKEN
+		// KV namespace id used by generated sites for EmDash sessions.
+		// Create it: `npx wrangler kv namespace create emdash-session` and paste the id.
+		"SESSION_KV_ID": "REPLACE_WITH_SESSION_KV_ID",
+		// R2 bucket for generated-site media. Create: `npx wrangler r2 bucket create emdash-sites-media`
+		"MEDIA_BUCKET": "emdash-sites-media",
+		// The wildcard zone that serves generated sites: <site>.<SITE_HOST_SUFFIX>
+		// e.g. "sites.yourdomain.com" (see README: wildcard DNS + ACM + route).
+		"SITE_HOST_SUFFIX": "sites.example.com",
+		// Your Cloudflare account id (Dashboard → account home, or `wrangler whoami`).
+		"CLOUDFLARE_ACCOUNT_ID": "REPLACE_WITH_ACCOUNT_ID"
+		// Secrets (set with `wrangler secret put`):
+		//   CLOUDFLARE_API_TOKEN   — token used by the deployer to create D1 + deploy sites
+		//   UNSPLASH_ACCESS_KEY    — optional; enables Unsplash imagery (falls back to loremflickr)
 	},
 	"containers": [
 		{
@@ -26,7 +36,9 @@
 	},
 	"migrations": [{ "new_sqlite_classes": ["Sandbox"], "tag": "v1" }],
 	"kv_namespaces": [
-		{ "binding": "DEMO_KV", "id": "1e25b164570a4d51bf908e32ddd5ef67" }
+		// Stores customers + their generated sites. Create:
+		//   `npx wrangler kv namespace create emdash-platform-wfp`  and paste the id.
+		{ "binding": "DEMO_KV", "id": "REPLACE_WITH_KV_ID" }
 	],
 	"ai": { "binding": "AI" }
 }

@@ -1,7 +1,8 @@
 // Dynamic dispatch router for the EmDash sites dispatch namespace.
 // Routing:
-//   - Production: <site>.sites.scottwebsites.com  -> script "<site>"
-//   - Testing:    <anything>/__s/<site>/<rest>     -> script "<site>" (rest preserved)
+//   - Production: <site>.<SITE_HOST_SUFFIX>      -> script "<site>"
+//   - Testing:   <anything>/__s/<site>/<rest>    -> script "<site>" (rest preserved)
+// Set SITE_HOST_SUFFIX in wrangler.jsonc vars (e.g. "sites.yourdomain.com").
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -14,10 +15,10 @@ export default {
       u.pathname = m[2] || "/";
       fwdUrl = u.toString();
     } else {
-      // subdomain label: <label>.sites.scottwebsites.com
       const host = url.hostname;
-      if (host.endsWith(".sites.scottwebsites.com")) {
-        scriptName = host.slice(0, host.indexOf(".sites.scottwebsites.com"));
+      const suffix = (env.SITE_HOST_SUFFIX || "").trim();
+      if (suffix && host.endsWith("." + suffix)) {
+        scriptName = host.slice(0, host.length - suffix.length - 1);
       } else {
         scriptName = host.split(".")[0];
       }
