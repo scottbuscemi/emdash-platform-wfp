@@ -6,8 +6,7 @@ editable website — each running as its own isolated Worker with its own databa
 
 It's the kind of product a hosting platform (WP Engine, Bluehost, Pantheon, …)
 could ship to move from *managing infrastructure* to *owning the web-experience
-layer* — built entirely on **[Cloudflare Workers for Platforms](https://developers.cloudflare.com/cloudflare-for-platforms/workers-for-platforms/)**
-+ **[EmDash](https://emdashcms.com)**.
+layer* — built entirely on **[Cloudflare Workers for Platforms](https://developers.cloudflare.com/cloudflare-for-platforms/workers-for-platforms/)** and **[EmDash](https://emdashcms.com)**.
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/scottbuscemi/emdash-platform-wfp)
 
