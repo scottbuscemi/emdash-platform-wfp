@@ -66,6 +66,16 @@ patch("dist/astro/routes/api/setup/index.mjs", "setup includeContent=false", (s)
 	return s.replace("includeContent: body.includeContent", "includeContent: false");
 });
 
+// 3b) Allow the live site to be embedded in the Edit interface's iframe.
+//     EmDash sets X-Frame-Options: SAMEORIGIN on public pages; drop it so the
+//     platform editor (a different origin) can frame the preview.
+patch("dist/astro/middleware.mjs", "allow iframe embedding", (s) => {
+	if (s.includes('res.headers.delete("X-Frame-Options")')) return s;
+	const m = 'res.headers.set("X-Frame-Options", "SAMEORIGIN")';
+	if (!s.includes(m)) return null;
+	return s.replace(m, 'res.headers.delete("X-Frame-Options")');
+});
+
 // 4) Demo: make sites read fresh from D1 so live edits (Edit interface) reflect
 //    on reload. EmDash caches site settings in an isolate single-flight cache;
 //    disable it (and the object cache) for this demo bundle. The chunk files are

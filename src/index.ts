@@ -44,7 +44,7 @@ interface Customer {
 }
 
 const COOKIE = "edemo_email";
-const DEPLOYER = "deployer-v10"; // shared deployer sandbox id (bump to force a fresh image)
+const DEPLOYER = "deployer-v11"; // shared deployer sandbox id (bump to force a fresh image)
 
 const DEMO_SITES = [
 	{ name: "Riverside Dental", url: "https://riverside-dental.wpdemo.host", engine: "WordPress 6.5", tag: "Business", visits: "12.4k / mo" },
