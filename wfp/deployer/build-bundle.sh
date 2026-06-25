@@ -20,9 +20,8 @@ cd "$WORK"
 npm create emdash@latest site -- --template blog --platform cloudflare --pm npm --yes
 cd site
 
-echo "Patching EmDashMedia (upstream Astro-7 compiler bug, PR #1613) ..."
-sed -i.bak '/Custom component embeds (Mux/d; /show a placeholder - full implementation TBD/d' \
-	node_modules/emdash/src/components/EmDashMedia.astro || true
+echo "Patching emdash (compiler fix + setup prefill + safe setup) ..."
+node "$HERE/patch-emdash.mjs" "$PWD"
 
 echo "Applying template overrides ..."
 cp "$HERE/template-overrides/Base.astro" src/layouts/Base.astro

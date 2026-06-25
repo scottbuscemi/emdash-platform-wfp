@@ -23,3 +23,6 @@ wfp/deployer/certs/*.crt
 
 # Pre-built EmDash bundle is generated during the Docker image build, never committed
 wfp/deployer/emdash/
+
+# Local deploy config with real account values (never commit)
+wrangler.local.jsonc
