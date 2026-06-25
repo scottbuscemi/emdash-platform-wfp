@@ -66,4 +66,45 @@ patch("dist/astro/routes/api/setup/index.mjs", "setup includeContent=false", (s)
 	return s.replace("includeContent: body.includeContent", "includeContent: false");
 });
 
+// 4) Demo: make sites read fresh from D1 so live edits (Edit interface) reflect
+//    on reload. EmDash caches site settings in an isolate single-flight cache;
+//    disable it (and the object cache) for this demo bundle. The chunk files are
+//    content-hashed, so scan dist for the function and make it pass-through.
+function patchScan(label, marker, fn) {
+	const dir = path.join(pkg, "dist");
+	let hit = false;
+	const walk = (d) => {
+		for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+			const fp = path.join(d, e.name);
+			if (e.isDirectory()) walk(fp);
+			else if (e.name.endsWith(".mjs")) {
+				const s = fs.readFileSync(fp, "utf8");
+				if (!s.includes(marker)) continue;
+				const out = fn(s);
+				if (out && out !== s) {
+					fs.writeFileSync(fp, out);
+					console.log(`[patch-emdash] DONE ${label} (${path.relative(pkg, fp)})`);
+				} else {
+					console.log(`[patch-emdash] OK   ${label}: already applied`);
+				}
+				hit = true;
+			}
+		}
+	};
+	if (fs.existsSync(dir)) walk(dir);
+	if (!hit) console.warn(`[patch-emdash] SKIP ${label}: marker not found`);
+}
+
+patchScan("bypass isolate settings cache", "function singleFlightCached(cache, fetch, options = {}) {", (s) => {
+	const m = "function singleFlightCached(cache, fetch, options = {}) {";
+	if (s.includes(m + "\n\treturn fetch();")) return s;
+	return s.replace(m, m + "\n\treturn fetch();");
+});
+
+patchScan("bypass object cache", "async function cachedQuery(options) {", (s) => {
+	const m = "async function cachedQuery(options) {";
+	if (s.includes(m + "\n\treturn options.load();")) return s;
+	return s.replace(m, m + "\n\treturn options.load();");
+});
+
 console.log("[patch-emdash] complete");

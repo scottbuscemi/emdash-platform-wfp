@@ -1,7 +1,8 @@
 import { getSandbox } from "@cloudflare/sandbox";
-import { generateSiteBrief, briefToSql } from "./ai";
+import { generateSiteBrief, briefToSql, interpretEdit, editActionToStatements } from "./ai";
 import { templateById } from "./templates";
 import { renderApp } from "./ui";
+import { renderEditApp } from "./ui-edit";
 
 // Re-export the Sandbox Durable Object class (required by the Sandbox SDK).
 export { Sandbox } from "@cloudflare/sandbox";
@@ -43,7 +44,7 @@ interface Customer {
 }
 
 const COOKIE = "edemo_email";
-const DEPLOYER = "deployer-v9"; // shared deployer sandbox id (bump to force a fresh image)
+const DEPLOYER = "deployer-v10"; // shared deployer sandbox id (bump to force a fresh image)
 
 const DEMO_SITES = [
 	{ name: "Riverside Dental", url: "https://riverside-dental.wpdemo.host", engine: "WordPress 6.5", tag: "Business", visits: "12.4k / mo" },
@@ -254,9 +255,77 @@ export default {
 			return json({ site });
 		}
 
+		// --- Edit interface ---
+		if (path === "/edit") {
+			if (!email) return Response.redirect(new URL("/", request.url).toString(), 302);
+			const id = url.searchParams.get("site") || "";
+			const c = await getCustomer(env, email);
+			const site = c.sites.find((s) => s.id === id && s.status === "ready");
+			if (!site) return new Response("Site not found", { status: 404 });
+			const siteUrl = `https://${site.id}.${env.SITE_HOST_SUFFIX}/`;
+			return new Response(renderEditApp({ id: site.id, name: site.name, url: siteUrl }), {
+				headers: { "content-type": "text/html; charset=utf-8" },
+			});
+		}
+
+		if (path === "/api/edit" && request.method === "POST") {
+			if (!email) return json({ error: "unauthorized" }, { status: 401 });
+			const body = (await request.json().catch(() => ({}))) as { site?: string; message?: string };
+			const c = await getCustomer(env, email);
+			const site = c.sites.find((s) => s.id === body.site && s.status === "ready");
+			if (!site) return json({ error: "not found" }, { status: 404 });
+			const message = (body.message || "").trim();
+			if (!message) return json({ error: "empty message" }, { status: 400 });
+
+			const action = await interpretEdit(env, message);
+			const statements = editActionToStatements(action);
+			let applied = false;
+			if (statements.length) {
+				try {
+					const dbId = await resolveDbId(env, site.id);
+					for (const st of statements) await d1Query(env, dbId, st.sql, st.params);
+					applied = true;
+				} catch (err: any) {
+					console.error("edit apply failed", site.id, err);
+					return json({ reply: `I understood that, but applying it failed: ${String(err?.message || err)}`, applied: false });
+				}
+			}
+			return json({ reply: action.reply, applied, action: action.action });
+		}
+
 		if (path === "/" || path === "/index.html") {
 			return new Response(renderApp(), { headers: { "content-type": "text/html; charset=utf-8" } });
 		}
 		return new Response("Not found", { status: 404 });
 	},
 };
+
+// ---------------------------------------------------------------------------
+// D1 REST helpers (apply live edits to a per-site database).
+// ---------------------------------------------------------------------------
+const CF_API = "https://api.cloudflare.com/client/v4";
+
+async function resolveDbId(env: Env, site: string): Promise<string> {
+	const cacheKey = `d1id:${site}`;
+	const cached = await env.DEMO_KV.get(cacheKey);
+	if (cached) return cached;
+	const r = await fetch(
+		`${CF_API}/accounts/${env.CLOUDFLARE_ACCOUNT_ID}/d1/database?name=${encodeURIComponent(site + "-db")}`,
+		{ headers: { Authorization: `Bearer ${env.CLOUDFLARE_API_TOKEN}` } },
+	);
+	const j: any = await r.json();
+	const idVal = j?.result?.[0]?.uuid;
+	if (!idVal) throw new Error(`could not resolve D1 id for ${site}-db`);
+	await env.DEMO_KV.put(cacheKey, idVal, { expirationTtl: 86400 });
+	return idVal;
+}
+
+async function d1Query(env: Env, dbId: string, sql: string, params: any[] = []): Promise<void> {
+	const r = await fetch(`${CF_API}/accounts/${env.CLOUDFLARE_ACCOUNT_ID}/d1/database/${dbId}/query`, {
+		method: "POST",
+		headers: { Authorization: `Bearer ${env.CLOUDFLARE_API_TOKEN}`, "content-type": "application/json" },
+		body: JSON.stringify({ sql, params }),
+	});
+	const j: any = await r.json();
+	if (!j.success) throw new Error(`D1 query failed: ${JSON.stringify(j.errors)}`);
+}

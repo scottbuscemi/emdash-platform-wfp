@@ -228,8 +228,9 @@ function emdashCard(site) {
         <div class="url">\${escapeHtml(site.url.replace(/\\/_emdash.*$/, "").replace("https://",""))} · "\${escapeHtml(site.prompt)}"</div>
       </div>
       <div class="card-actions">
+        <a class="btn open-btn" target="_blank" rel="noopener" href="/edit?site=\${site.id}">✨ Edit</a>
         <a class="btn btn-ghost open-btn" target="_blank" rel="noopener" href="\${adminUrl}">Admin</a>
-        <a class="btn open-btn" target="_blank" rel="noopener" href="\${site.url}">Open site →</a>
+        <a class="btn btn-ghost open-btn" target="_blank" rel="noopener" href="\${site.url}">Open site →</a>
       </div>\`;
   } else if (site.status === "error") {
     div.innerHTML = \`

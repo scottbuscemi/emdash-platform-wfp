@@ -2,7 +2,7 @@
 // + accent color, a marketing homepage (hero, highlights, testimonials, visit
 // info, gallery), an About page, and a few news posts — emitted as D1 seed SQL.
 
-import { templateById, pickTemplateByKeywords, templateMenu } from "./templates";
+import { templateById, pickTemplateByKeywords, templateMenu, TEMPLATES } from "./templates";
 
 interface Env {
 	AI: Ai;
@@ -397,4 +397,122 @@ export function briefToSql(brief: SiteBrief): string {
 	);
 
 	return L.join("\n");
+}
+
+// ---------------------------------------------------------------------------
+// Edit interface — interpret a chat message into a site change, applied live.
+// ---------------------------------------------------------------------------
+export interface EditAction {
+	action: "set_accent" | "set_text" | "set_template" | "add_post" | "none";
+	params: Record<string, any>;
+	reply: string;
+}
+
+const EDIT_TEXT_FIELDS = new Set([
+	"title",
+	"tagline",
+	"hero_headline",
+	"hero_subhead",
+	"intro_heading",
+	"intro_text",
+	"visit_heading",
+	"visit_text",
+	"hours",
+	"location",
+	"cta_label",
+]);
+
+function darken(hex: string, factor = 0.82): string {
+	const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+	if (!m) return hex;
+	const n = parseInt(m[1], 16);
+	const r = Math.round(((n >> 16) & 255) * factor);
+	const g = Math.round(((n >> 8) & 255) * factor);
+	const b = Math.round((n & 255) * factor);
+	return "#" + [r, g, b].map((x) => Math.max(0, Math.min(255, x)).toString(16).padStart(2, "0")).join("");
+}
+
+export async function interpretEdit(env: Env, message: string): Promise<EditAction> {
+	const system = [
+		"You are an assistant that edits a live small-business website from a chat message.",
+		"Map the user's request to ONE action and respond with STRICT JSON only (no markdown).",
+		"Actions:",
+		'- set_accent: change the brand/accent color. params: { "hex": "#rrggbb" }. Convert color names to hex.',
+		'- set_text: change a text field. params: { "field": one of [title, tagline, hero_headline, hero_subhead, intro_heading, intro_text, visit_heading, visit_text, hours, location, cta_label], "value": string }',
+		`- set_template: switch the visual template. params: { "id": one of [${TEMPLATES.map((t) => t.id).join(", ")}] }`,
+		'- add_post: add a blog/news post. params: { "title": string, "excerpt": string, "paragraphs": [string, string, string], "imageKeywords": string }',
+		'- none: if the request is unclear or unsupported. params: {}',
+		'Always include a short, friendly "reply" describing what you did (or a clarifying question for none).',
+		'Response shape: { "action": string, "params": object, "reply": string }',
+	].join("\n");
+
+	let parsed: any;
+	try {
+		const res: any = await env.AI.run(MODEL as any, {
+			messages: [
+				{ role: "system", content: system },
+				{ role: "user", content: message },
+			],
+			max_tokens: 1500,
+			temperature: 0.3,
+		});
+		parsed = extractJson(res);
+	} catch (err) {
+		console.error("interpretEdit failed:", err);
+		return { action: "none", params: {}, reply: "Sorry — I couldn't process that. Try rephrasing." };
+	}
+
+	const action = String(parsed.action || "none");
+	const params = parsed.params && typeof parsed.params === "object" ? parsed.params : {};
+	const reply = typeof parsed.reply === "string" ? parsed.reply : "Done.";
+
+	// Validate
+	if (action === "set_accent" && isHex(params.hex)) return { action, params: { hex: params.hex }, reply };
+	if (action === "set_text" && EDIT_TEXT_FIELDS.has(String(params.field)) && typeof params.value === "string")
+		return { action, params: { field: params.field, value: params.value }, reply };
+	if (action === "set_template" && templateById(params.id).id === params.id) return { action, params: { id: params.id }, reply };
+	if (action === "add_post" && typeof params.title === "string")
+		return {
+			action,
+			params: {
+				title: params.title,
+				excerpt: typeof params.excerpt === "string" ? params.excerpt : "",
+				paragraphs: Array.isArray(params.paragraphs) ? params.paragraphs.map(String).filter(Boolean) : [],
+				imageKeywords: typeof params.imageKeywords === "string" ? params.imageKeywords : params.title,
+			},
+			reply,
+		};
+	return { action: "none", params: {}, reply: reply || "I can change colors, text, templates, or add a post. What would you like?" };
+}
+
+// Convert a validated EditAction into D1 statements ({ sql, params }) to run.
+export function editActionToStatements(a: EditAction): { sql: string; params: any[] }[] {
+	const opt = (name: string, value: unknown) => ({
+		sql: "INSERT OR REPLACE INTO options (name,value) VALUES (?, ?)",
+		params: [name, JSON.stringify(value)],
+	});
+	switch (a.action) {
+		case "set_accent":
+			return [opt("site:brand_accent", a.params.hex), opt("site:brand_accent_hover", darken(a.params.hex))];
+		case "set_text":
+			return [opt(`site:${a.params.field}`, a.params.value)];
+		case "set_template":
+			return [opt("site:theme", a.params.id)];
+		case "add_post": {
+			keyCounter = 0;
+			const id = ulid();
+			const slug = `${slugify(a.params.title)}-${Math.random().toString(36).slice(2, 6)}`;
+			const now = new Date().toISOString().replace("T", " ").slice(0, 19);
+			const content = JSON.stringify(blocks(a.params.paragraphs.length ? a.params.paragraphs : [a.params.excerpt || a.params.title]));
+			const img = JSON.stringify({ src: imageUrl(a.params.imageKeywords, slug), alt: a.params.title, width: 1200, height: 800 });
+			return [
+				{
+					sql: "INSERT INTO ec_posts (id,slug,status,created_at,updated_at,published_at,version,locale,title,featured_image,content,excerpt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+					params: [id, slug, "published", now, now, now, 1, "en", a.params.title, img, content, a.params.excerpt || ""],
+				},
+			];
+		}
+		default:
+			return [];
+	}
 }
