@@ -4,7 +4,7 @@ An **agent-native hosting experience**: a control panel where a customer describ
 their business in one sentence and, seconds later, gets a real, branded, fully
 editable website — each running as its own isolated Worker with its own database.
 
-It's the kind of product a hosting platform (WP Engine, Bluehost, Pantheon, …)
+It's the kind of product a hosting platform
 could ship to move from *managing infrastructure* to *owning the web-experience
 layer* — built entirely on **[Cloudflare Workers for Platforms](https://developers.cloudflare.com/cloudflare-for-platforms/workers-for-platforms/)** and **[EmDash](https://emdashcms.com)**.
 
